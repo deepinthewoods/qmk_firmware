@@ -48,7 +48,27 @@
     display: flex;
     justify-content: center;
     align-items: center;
+    gap: 1.5mm;
     overflow: hidden;
+  }
+
+  /* Slim left row-name strip (13mm x 95.25mm) aligned to the 5 rows */
+  .row-labels {
+    width: 13mm;
+    height: 95.25mm;
+    display: grid;
+    grid-template-rows: repeat(5, 19.05mm);
+  }
+
+  .row-labels span {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 0 1mm 1.3mm 0;
+    font-size: 9pt;
+    font-weight: 900;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
   }
 
   /* Right-hand 7x5 Drum Sequencer block — exact 1u square pitch: 19.05mm x 19.05mm */
@@ -68,38 +88,41 @@
     border-bottom: 0.5pt solid #000;
     background: #fff;
     color: #000;
-    padding: 0.6mm 0.25mm;
+    padding: 0.8mm 0.25mm 1mm 0.25mm;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: space-between;
     align-items: center;
     text-align: center;
     line-height: 1;
-    gap: 1.1mm;
     overflow: hidden;
   }
 
-  /* Thin top category/hint label */
+  /* Zone dividers: crisp 1.4pt solid boundary separating 2x2 Layers and 5x5 Sample grid */
+  .k.sep-right { border-right: 1.4pt solid #000; }
+  .k.sep-bot   { border-bottom: 1.4pt solid #000; }
+
+  /* Top (Idle): thin font — 2x2 Layer keys (MAIN, LYR 2..4) & 5x5 Sample grid (S 1..25) */
   .k .u {
     font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    font-size: 8.5pt;
+    font-size: 10.5pt;
     font-weight: 400;
-    letter-spacing: -0.2px;
+    letter-spacing: -0.3px;
     white-space: nowrap;
   }
 
-  /* Thick main value label */
+  /* Bottom (Hold Step or Drum Pad): thick bold P-lock / Volume values */
   .k .m {
-    font-size: 12pt;
+    font-size: 11.5pt;
     font-weight: 900;
     letter-spacing: -0.5px;
     white-space: nowrap;
   }
 
-  /* Center / reference key highlight with thin square outline */
+  /* Default / anchor value highlighted with crisp solid box */
   .k.anchor .m {
     border: 1.5px solid #000;
-    padding: 0.45mm 1mm;
+    padding: 0.35mm 0.8mm;
   }
 
   @media print {
@@ -111,56 +134,64 @@
 <body>
 
 <div class="toolbar">
-  <span><strong>4×6 in Landscape Thermal Label (Drum Sequencer)</strong> — Print at <strong>100% scale</strong> (19.05 × 19.05 mm 1u keys)</span>
+  <span><strong>4×6 in Landscape Thermal Label (Drum Mode)</strong> — Top thin = Idle (2×2 Layers + 5×5 Samples) • Bottom bold = Hold Step/Drum</span>
   <button onclick="window.print()">Print</button>
 </div>
 
 <div class="sheet">
+  <div class="row-labels">
+    <span>TIME</span>
+    <span>VEL</span>
+    <span>PROB</span>
+    <span>V.RND</span>
+    <span>VOL</span>
+  </div>
+
   <div class="grid-7">
-    <!-- Row 0: Micro-Timing (re-tap selected = random within range) -->
-    <div class="k"><div class="u">EARLY</div><div class="m">−3</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">−2</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">−1</div></div>
-    <div class="k anchor"><div class="u">TIME</div><div class="m">0</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">+1</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">+2</div></div>
-    <div class="k"><div class="u">LATE</div><div class="m">+3</div></div>
+    <!-- Row 0: Layers 1-2 + Samples 1-5 | Hold: Micro-Timing (re-tap selected = random) -->
+    <div class="k"><div class="u">MAIN</div><div class="m">−3</div></div>
+    <div class="k sep-right"><div class="u">LYR 2</div><div class="m">−2</div></div>
+    <div class="k"><div class="u">S 1</div><div class="m">−1</div></div>
+    <div class="k anchor"><div class="u">S 2</div><div class="m">0</div></div>
+    <div class="k"><div class="u">S 3</div><div class="m">+1</div></div>
+    <div class="k"><div class="u">S 4</div><div class="m">+2</div></div>
+    <div class="k"><div class="u">S 5</div><div class="m">+3</div></div>
 
-    <!-- Row 1: Velocity -->
-    <div class="k"><div class="u">SOFT</div><div class="m">25</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">45</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">70</div></div>
-    <div class="k anchor"><div class="u">VEL</div><div class="m">100</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">110</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">120</div></div>
-    <div class="k"><div class="u">MAX</div><div class="m">127</div></div>
+    <!-- Row 1: Layers 3-4 + Samples 6-10 | Hold: Velocity -->
+    <div class="k sep-bot"><div class="u">LYR 3</div><div class="m">25</div></div>
+    <div class="k sep-right sep-bot"><div class="u">LYR 4</div><div class="m">45</div></div>
+    <div class="k"><div class="u">S 6</div><div class="m">70</div></div>
+    <div class="k anchor"><div class="u">S 7</div><div class="m">100</div></div>
+    <div class="k"><div class="u">S 8</div><div class="m">110</div></div>
+    <div class="k"><div class="u">S 9</div><div class="m">120</div></div>
+    <div class="k"><div class="u">S 10</div><div class="m">127</div></div>
 
-    <!-- Row 2: Probability -->
-    <div class="k"><div class="u">RARE</div><div class="m">15%</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">30%</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">50%</div></div>
-    <div class="k"><div class="u">PROB</div><div class="m">65%</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">80%</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">90%</div></div>
-    <div class="k anchor"><div class="u">ALL</div><div class="m">100%</div></div>
+    <!-- Row 2: Open + Samples 11-15 | Hold: Probability -->
+    <div class="k"><div class="u">&nbsp;</div><div class="m">15%</div></div>
+    <div class="k sep-right"><div class="u">&nbsp;</div><div class="m">30%</div></div>
+    <div class="k"><div class="u">S 11</div><div class="m">50%</div></div>
+    <div class="k"><div class="u">S 12</div><div class="m">65%</div></div>
+    <div class="k"><div class="u">S 13</div><div class="m">80%</div></div>
+    <div class="k"><div class="u">S 14</div><div class="m">90%</div></div>
+    <div class="k anchor"><div class="u">S 15</div><div class="m">100%</div></div>
 
-    <!-- Row 3: Velocity Humanization (Live 12 Velocity Deviation) -->
-    <div class="k anchor"><div class="u">TIGHT</div><div class="m">±0</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">±6</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">±12</div></div>
-    <div class="k"><div class="u">V.RND</div><div class="m">±20</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">±30</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">±45</div></div>
-    <div class="k"><div class="u">WILD</div><div class="m">±64</div></div>
+    <!-- Row 3: Open + Samples 16-20 | Hold: Velocity Humanization (Live 12 velocity_deviation) -->
+    <div class="k anchor"><div class="u">&nbsp;</div><div class="m">±0</div></div>
+    <div class="k sep-right"><div class="u">&nbsp;</div><div class="m">±6</div></div>
+    <div class="k"><div class="u">S 16</div><div class="m">±12</div></div>
+    <div class="k"><div class="u">S 17</div><div class="m">±20</div></div>
+    <div class="k"><div class="u">S 18</div><div class="m">±30</div></div>
+    <div class="k"><div class="u">S 19</div><div class="m">±45</div></div>
+    <div class="k"><div class="u">S 20</div><div class="m">±64</div></div>
 
-    <!-- Row 4: Selected Drum Pad Volume -->
+    <!-- Row 4: Open + Samples 21-25 | Hold: Selected Drum Pad Volume -->
     <div class="k"><div class="u">&nbsp;</div><div class="m">MUTE</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">−18</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">−12</div></div>
-    <div class="k"><div class="u">VOL</div><div class="m">−6</div></div>
-    <div class="k"><div class="u">&nbsp;</div><div class="m">−3</div></div>
-    <div class="k anchor"><div class="u">0 dB</div><div class="m">0</div></div>
-    <div class="k"><div class="u">MAX</div><div class="m">+3</div></div>
+    <div class="k sep-right"><div class="u">&nbsp;</div><div class="m">−18</div></div>
+    <div class="k"><div class="u">S 21</div><div class="m">−12</div></div>
+    <div class="k"><div class="u">S 22</div><div class="m">−6</div></div>
+    <div class="k"><div class="u">S 23</div><div class="m">−3</div></div>
+    <div class="k anchor"><div class="u">S 24</div><div class="m">0</div></div>
+    <div class="k"><div class="u">S 25</div><div class="m">+3</div></div>
   </div>
 </div>
 
