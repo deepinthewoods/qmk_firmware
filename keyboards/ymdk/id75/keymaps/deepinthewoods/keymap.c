@@ -1070,11 +1070,12 @@ void update_next_chord_leds(void) {
             }
         }
 
-        // When risky key is held in layout 1, show system color on genre up/down keys
+        // When risky key is held in layout 1, show genre color on ADD1 (y=1,x=0) & ADD2 (y=2,x=0)
+        // — exact same physical keys as SUS2 & SUS4 in Normal mode!
         if (risky_mode) {
             uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
-            set_xy_led(1, 0, system_color);  // RND 0 position (GEN +)
-            set_xy_led(1, 1, system_color);  // PHR 2 position (GEN -)
+            set_xy_led(0, 1, system_color);  // ADD1 position (GEN -)
+            set_xy_led(0, 2, system_color);  // ADD2 position (GEN +)
         }
     } else {
         // Normal mode (probability-shaded in Markov modes)
@@ -1700,10 +1701,22 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         uint8_t c = record->event.key.col;
 
         if (record->event.pressed) {
-            // RISKY + PHR 2 (r=1, c=1): Genre / System Down
-            if (risky_mode && r == 1 && c == 1) {
+            // RISKY + ADD1 (r=1, c=0): Genre / System Down (same key as SUS2 in Normal mode)
+            if (risky_mode && r == 1 && c == 0) {
                 if (current_system > 0) {
                     current_system--;
+                    prev_chord_index   = 0;
+                    last_chord_index   = 1;
+                    risky_chord_played = false;
+                }
+                update_next_chords();
+                update_next_chord_leds();
+                return false;
+            }
+            // RISKY + ADD2 (r=2, c=0): Genre / System Up (same key as SUS4 in Normal mode)
+            if (risky_mode && r == 2 && c == 0) {
+                if (current_system < 5) {
+                    current_system++;
                     prev_chord_index   = 0;
                     last_chord_index   = 1;
                     risky_chord_played = false;
@@ -1972,42 +1985,15 @@ case SUS4_ENABLE:
             return false;
         case RANDOM_CC_0:
             {
-                if (record->event.pressed && risky_mode && LOWER_OCTAVE_MODE) {
-                    // Genre / System up when risky key held in layout 1
-                    if (current_system < 5) {
-                        current_system++;
-                        prev_chord_index   = 0;
-                        last_chord_index   = 1;
-                        risky_chord_played = false;
-                    }
-                    update_next_chords();
-                    update_next_chord_leds();
+                uint8_t random_value = rand() & 0x7F;  // 0-127
+                uint8_t cc_offset = risky_mode ? 4 : 0;
+                if (record->event.pressed) {
+                    midi_send_cc(&midi_device, 0, MIDI_CC_RANDOM_0_DOWN + cc_offset, random_value);
                 } else {
-                    uint8_t random_value = rand() & 0x7F;  // 0-127
-                    uint8_t cc_offset = risky_mode ? 4 : 0;
-                    if (record->event.pressed) {
-                        midi_send_cc(&midi_device, 0, MIDI_CC_RANDOM_0_DOWN + cc_offset, random_value);
-                    } else {
-                        midi_send_cc(&midi_device, 0, MIDI_CC_RANDOM_0_UP + cc_offset, random_value);
-                    }
+                    midi_send_cc(&midi_device, 0, MIDI_CC_RANDOM_0_UP + cc_offset, random_value);
                 }
             }
             return false;
-        case MI_Cs1:
-            if (record->event.pressed && risky_mode && LOWER_OCTAVE_MODE) {
-                // Genre / System down when risky key held in layout 1
-                if (current_system > 0) {
-                    current_system--;
-                    prev_chord_index   = 0;
-                    last_chord_index   = 1;
-                    risky_chord_played = false;
-                }
-                update_next_chords();
-                update_next_chord_leds();
-                return false;
-            }
-            // Fall through to normal MIDI processing
-            return true;
         case RANDOM_CC_1:
             {
                 uint8_t random_value = rand() & 0x7F;  // 0-127
