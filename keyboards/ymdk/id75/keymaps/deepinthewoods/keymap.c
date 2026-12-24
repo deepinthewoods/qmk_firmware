@@ -30,6 +30,9 @@
 #define MIDI_CC_TOGGLE_8 27
 #define MIDI_CC_TOGGLE_9 28
 #define MIDI_CC_TOGGLE_10 29
+#define MIDI_CC_EXT_9TH  30
+#define MIDI_CC_EXT_11TH 31
+#define MIDI_CC_EXT_13TH 32
 #define MIDI_CC_RANDOM_0_UP 111
 #define MIDI_CC_RANDOM_1_UP 112
 #define MIDI_CC_RANDOM_0_DOWN 113
@@ -179,6 +182,7 @@ static void set_vis_led_rgb(uint8_t vis_col, uint8_t vis_row, uint8_t r, uint8_t
 }
 
 bool toggle_states[10] = {false, false, false, false, false, false, false, true, true, true};
+bool ext_toggle_states[3] = {false, false, false};  // [0]=9th, [1]=11th, [2]=13th (toggled via RISKY + 3rd/5th/7th)
 
 uint8_t relativeNotes[MATRIX_ROWS][MATRIX_COLS]  = {0};
 
@@ -1137,9 +1141,16 @@ void update_next_chord_leds(void) {
 
         set_xy_led(1, 0, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
         set_xy_led(1, 1, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-        set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-        set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-        set_xy_led(1, 4, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        if (risky_mode) {
+            // While holding RISKY, show 9th / 11th / 13th extension toggle states on 3rd / 5th / 7th LEDs
+            rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
+        } else {
+            set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 4, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        }
     }
 }
 
@@ -1523,6 +1534,19 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
         is_regular_chord = (chord_type >= 1 && chord_type <= 7);
     }
 
+    // Resolve scale-aware upper extension intervals (9th, 11th, 13th) for this chord root
+    uint8_t root_pc = relativeNotes[row][col] % 12;
+    int8_t ext_intervals[3] = {14, 17, 21};  // Default: M9 (14), P11 (17), M13 (21)
+    if (!is_in_scale((root_pc + 2) % 12) && is_in_scale((root_pc + 1) % 12)) {
+        ext_intervals[0] = 13;  // b9 when diatonic (e.g. iii in Major, V in Harmonic Minor, i in Phrygian)
+    }
+    if (!is_in_scale((root_pc + 5) % 12) && is_in_scale((root_pc + 6) % 12)) {
+        ext_intervals[1] = 18;  // #11 when diatonic (e.g. IV in Major, bVI in Minor, I in Lydian)
+    }
+    if (!is_in_scale((root_pc + 9) % 12) && is_in_scale((root_pc + 8) % 12)) {
+        ext_intervals[2] = 20;  // b13 when diatonic (e.g. vi/iii in Major, i/V in Minor)
+    }
+
     for (int octave_offset = 0; octave_offset <= extra_octaves; octave_offset++) {
         for (int i = 0; i < 5; i++) {
             int8_t interval = chord_tones_to_use[tone_row][i];
@@ -1547,8 +1571,23 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
                 add_note = true;
             }
 
-            if (add_note && new_state->note_count < MAX_NOTES_PER_CHORD) {
+            if (add_note && new_state->note_count < MAX_NOTES_PER_CHORD &&
+                !contains_note(new_state->notes, new_state->note_count, (uint8_t)note)) {
                 new_state->notes[new_state->note_count++] = note;
+            }
+        }
+
+        // Add enabled upper extensions (9th, 11th, 13th) for any active chord
+        if (chord_type != 0) {
+            for (int e = 0; e < 3; e++) {
+                if (ext_toggle_states[e]) {
+                    int16_t ext_note = transposed_base + ext_intervals[e] + (octave_offset * 12);
+                    if (ext_note >= 0 && ext_note <= 127 &&
+                        new_state->note_count < MAX_NOTES_PER_CHORD &&
+                        !contains_note(new_state->notes, new_state->note_count, (uint8_t)ext_note)) {
+                        new_state->notes[new_state->note_count++] = (uint8_t)ext_note;
+                    }
+                }
             }
         }
     }
@@ -1762,14 +1801,20 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case TOGGLE_2:case TOGGLE_6:case TOGGLE_7:
         case TOGGLE_3:case TOGGLE_8:case TOGGLE_9:case TOGGLE_10:
             if (record->event.pressed) {
-                uint8_t index = keycode - TOGGLE_1;
-                toggle_states[index] = !toggle_states[index];
-                midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_TOGGLE_1 + index, toggle_states[index] ? 127 : 0);
-                xprintf("Toggle %d state: %d\n", index + 1, toggle_states[index]);
-                if (toggle_states[index]) {
-                    xprintf("Setting LED %d to red\n", index);
+                if (risky_mode && keycode >= TOGGLE_8 && keycode <= TOGGLE_10) {
+                    // RISKY + 3rd/5th/7th toggles 9th/11th/13th upper chord extensions
+                    uint8_t ext_idx = keycode - TOGGLE_8;  // 0=9th, 1=11th, 2=13th
+                    ext_toggle_states[ext_idx] = !ext_toggle_states[ext_idx];
+                    midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_EXT_9TH + ext_idx, ext_toggle_states[ext_idx] ? 127 : 0);
+                    update_next_chord_leds();
                 } else {
-                    xprintf("Turning LED %d off\n", index);
+                    uint8_t index = keycode - TOGGLE_1;
+                    toggle_states[index] = !toggle_states[index];
+                    midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_TOGGLE_1 + index, toggle_states[index] ? 127 : 0);
+                    update_next_chord_leds();
+                }
+                if (chord_button_held) {
+                    play_current_chord_variation(record);
                 }
             }
             return false;
