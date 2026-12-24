@@ -3,10 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID75 Thermal Labels</title>
+<title>ID75 4×6 Thermal Label (1:1 Key Pitch)</title>
 <style>
   @page {
-    margin: 2mm;
+    size: 4in 6in;
+    margin: 0;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -21,14 +22,13 @@
   }
 
   .toolbar {
-    margin-bottom: 12px;
+    margin-bottom: 10px;
     padding: 6px 10px;
     border: 1.5px solid #000;
     display: inline-flex;
     align-items: center;
     gap: 10px;
     font-size: 12px;
-    flex-wrap: wrap;
   }
   .toolbar button {
     background: #fff;
@@ -38,61 +38,72 @@
     font-weight: 800;
     cursor: pointer;
   }
-  .toolbar select {
-    border: 1.5px solid #000;
-    padding: 3px 6px;
-    font-size: 12px;
-  }
 
-  .stack {
+  /* Exact 4x6 in thermal sheet (101.6mm x 152.4mm) */
+  .sheet {
+    width: 101.6mm;
+    height: 152.4mm;
+    border: 1px dashed #000;
+    padding: 4.5mm 4.8mm;
+    background: #fff;
     display: flex;
     flex-direction: column;
-    gap: 8mm;
+    justify-content: space-between;
   }
 
-  .label {
-    width: 62mm;
-    border: 2px solid #000;
-    padding: 2.5mm;
-    background: #fff;
-    page-break-inside: avoid;
-    break-inside: avoid;
+  .top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 4mm;
   }
 
-  .panel-title {
-    font-size: 9pt;
+  /* Cutout wrappers with dashed trim guides */
+  .cutout {
+    border: 1px dashed #000;
+    padding: 1mm;
+  }
+
+  .strip-title {
+    font-size: 7.5pt;
     font-weight: 900;
     text-transform: uppercase;
+    text-align: center;
     letter-spacing: 0.4px;
-    border-bottom: 2px solid #000;
-    margin-bottom: 1.8mm;
-    padding-bottom: 0.6mm;
+    height: 4.5mm;
+    line-height: 4.5mm;
+    border-bottom: 1.5px solid #000;
+    margin-bottom: 0;
   }
 
+  /* Exact 1u Cherry MX vertical pitch: 5 rows x 19.05mm = 95.25mm (3.75 in) */
   .grid-2 {
+    width: 34mm;
+    height: 95.25mm;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.2mm;
+    grid-template-columns: repeat(2, 17mm);
+    grid-template-rows: repeat(5, 19.05mm);
   }
 
   .grid-3 {
+    width: 51mm;
+    height: 95.25mm;
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 1.2mm;
+    grid-template-columns: repeat(3, 17mm);
+    grid-template-rows: repeat(5, 19.05mm);
   }
 
   .k {
-    border: 1.5px solid #000;
+    border: 1px solid #000;
     background: #fff;
     color: #000;
-    padding: 1.2mm 0.8mm;
-    min-height: 9.8mm;
+    padding: 1mm 0.5mm;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     text-align: center;
-    line-height: 1.1;
+    line-height: 1.05;
   }
 
   .k .m {
@@ -108,8 +119,8 @@
   .k .s {
     font-size: 6.5pt;
     font-weight: 800;
-    margin-top: 0.9mm;
-    padding: 0.3mm 1.2mm;
+    margin-top: 1.2mm;
+    padding: 0.4mm 1mm;
     border: 1.5px solid #000;
     background: #fff;
     color: #000;
@@ -117,34 +128,37 @@
 
   /* RISKY key: double square outline */
   .k.risky-key {
-    border: 2px solid #000;
+    border: 1.8px solid #000;
   }
   .k.risky-key .m {
     border: 1.5px solid #000;
-    padding: 0.7mm 1.3mm;
+    padding: 0.8mm 1mm;
+    font-size: 7.5pt;
+  }
+
+  /* Bottom cutout: Genre Colors + Legend */
+  .bottom-cutout {
+    border: 1px dashed #000;
+    padding: 2mm 2.5mm;
   }
 
   .genre-grid {
-    margin-top: 2mm;
-    padding-top: 1.4mm;
-    border-top: 2px solid #000;
-    font-size: 7.5pt;
+    font-size: 8pt;
     font-weight: 800;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.8mm 2mm;
+    gap: 1.2mm 3mm;
   }
 
-  .strip {
-    margin-top: 1.5mm;
-    padding-top: 1mm;
-    border-top: 1px solid #000;
-    font-size: 7pt;
+  .foot {
+    margin-top: 2mm;
+    padding-top: 1.5mm;
+    border-top: 1.5px solid #000;
+    font-size: 7.2pt;
     font-weight: 700;
     display: flex;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 1mm 2mm;
+    align-items: center;
   }
 
   .box-icon {
@@ -154,112 +168,86 @@
     font-weight: 800;
   }
 
-  .hidden { display: none !important; }
-
   @media print {
     body { padding: 0; }
     .toolbar { display: none; }
-    .label { border: none; padding: 1mm; page-break-after: always; break-after: page; }
-    .label:last-child { page-break-after: auto; break-after: auto; }
+    .sheet { border: none; }
   }
 </style>
 </head>
 <body>
 
 <div class="toolbar">
-  <label>Width:
-    <select id="wSel" onchange="document.querySelectorAll('.label').forEach(el => el.style.width = this.value)">
-      <option value="50mm">50 mm (2 in)</option>
-      <option value="58mm">58 mm (2.25 in)</option>
-      <option value="62mm" selected>62 mm (Brother)</option>
-      <option value="80mm">80 mm (3 in)</option>
-      <option value="100mm">100 mm (4 in)</option>
-    </select>
-  </label>
-  <label>Print:
-    <select id="secSel" onchange="filterSections(this.value)">
-      <option value="all" selected>All Labels</option>
-      <option value="normal">Normal Only</option>
-      <option value="ujam">UJAM Only</option>
-    </select>
-  </label>
+  <span><strong>4×6 in Thermal Label</strong> — Print at <strong>100% scale</strong> (5 rows = 95.25 mm / 3.75 in exact 1u key pitch)</span>
   <button onclick="window.print()">Print</button>
 </div>
 
-<div class="stack">
-  <!-- SECTION 1: NORMAL MODE RIGHT 2 COLUMNS (RISKY at top-right) -->
-  <div class="label" data-sec="normal">
-    <div class="panel-title">ID75 — Normal (Right 2)</div>
-    <div class="grid-2">
-      <div class="k"><div class="m">KEY +</div></div>
-      <div class="k risky-key"><div class="m">RISKY</div></div>
+<div class="sheet">
+  <div class="top-row">
+    <!-- CUTOUT 1: NORMAL RIGHT 2 COLUMNS (exact 5-key height = 95.25mm) -->
+    <div class="cutout">
+      <div class="strip-title">Normal (Right 2)</div>
+      <div class="grid-2">
+        <div class="k"><div class="m">KEY +</div></div>
+        <div class="k risky-key"><div class="m">RISKY</div></div>
 
-      <div class="k"><div class="m">KEY −</div></div>
-      <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
+        <div class="k"><div class="m">KEY −</div></div>
+        <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
 
-      <div class="k"><div class="m">3rd</div></div>
-      <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
+        <div class="k"><div class="m">3rd</div></div>
+        <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
 
-      <div class="k"><div class="m">5th</div></div>
-      <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
+        <div class="k"><div class="m">5th</div></div>
+        <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
 
-      <div class="k"><div class="m">7th</div></div>
-      <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
+        <div class="k"><div class="m">7th</div></div>
+        <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
+      </div>
     </div>
 
-    <div class="genre-grid">
-      <span>0 Red Mugglin</span>
-      <span>3 Green Jazz</span>
-      <span>1 Orange Pop</span>
-      <span>4 Cyan Classical</span>
-      <span>2 Yellow Rock</span>
-      <span>5 Blue All</span>
-    </div>
-    <div class="strip">
-      <span><span class="box-icon">BOX</span> = hold RISKY</span>
-      <span>Drums: 8×4 • 1–8</span>
+    <!-- CUTOUT 2: UJAM RIGHT 3 COLUMNS (exact 5-key height = 95.25mm) -->
+    <div class="cutout">
+      <div class="strip-title">UJAM (Right 3)</div>
+      <div class="grid-3">
+        <div class="k"><div class="m">RND 1</div><div class="s">+4 CC</div></div>
+        <div class="k"><div class="m">RND 0</div><div class="s">GEN +</div></div>
+        <div class="k risky-key"><div class="m">RISKY</div></div>
+
+        <div class="k"><div class="m">PHR 1</div></div>
+        <div class="k"><div class="m">PHR 2</div><div class="s">GEN −</div></div>
+        <div class="k"><div class="m">ADD 1</div></div>
+
+        <div class="k"><div class="m">PHR 3</div></div>
+        <div class="k"><div class="m">PHR 4</div></div>
+        <div class="k"><div class="m">ADD 2</div></div>
+
+        <div class="k"><div class="m">PHR 5</div></div>
+        <div class="k"><div class="m">PHR 6</div></div>
+        <div class="k"><div class="m">ADD 3</div></div>
+
+        <div class="k"><div class="m">STOP</div></div>
+        <div class="k"><div class="m">END</div><div class="s">BANK</div></div>
+        <div class="k"><div class="m">ADD 4</div></div>
+      </div>
     </div>
   </div>
 
-  <!-- SECTION 2: UJAM MODE RIGHT 3 COLUMNS (Standalone card, RISKY at top-right, ADD 1-4 under RISKY) -->
-  <div class="label" data-sec="ujam">
-    <div class="panel-title">UJAM — Style Phrases (Right 3)</div>
-    <div class="grid-3">
-      <div class="k"><div class="m">RND 1</div><div class="s">+4 CC</div></div>
-      <div class="k"><div class="m">RND 0</div><div class="s">GEN +</div></div>
-      <div class="k risky-key"><div class="m">RISKY</div></div>
-
-      <div class="k"><div class="m">PHR 1</div></div>
-      <div class="k"><div class="m">PHR 2</div><div class="s">GEN −</div></div>
-      <div class="k"><div class="m">ADD 1</div></div>
-
-      <div class="k"><div class="m">PHR 3</div></div>
-      <div class="k"><div class="m">PHR 4</div></div>
-      <div class="k"><div class="m">ADD 2</div></div>
-
-      <div class="k"><div class="m">PHR 5</div></div>
-      <div class="k"><div class="m">PHR 6</div></div>
-      <div class="k"><div class="m">ADD 3</div></div>
-
-      <div class="k"><div class="m">STOP</div></div>
-      <div class="k"><div class="m">END</div><div class="s">BANK</div></div>
-      <div class="k"><div class="m">ADD 4</div></div>
+  <!-- CUTOUT 3: GENRE COLORS + LEGEND -->
+  <div class="bottom-cutout">
+    <div class="genre-grid">
+      <span>0 Red — Mugglin</span>
+      <span>3 Green — Jazz</span>
+      <span>1 Orange — Pop</span>
+      <span>4 Cyan — Classical</span>
+      <span>2 Yellow — Rock</span>
+      <span>5 Blue — All Chords</span>
     </div>
-    <div class="strip">
-      <span>STRIIIINGS / BRAAASS / VB / VG</span>
-      <span><span class="box-icon">BOX</span> = RISKY</span>
+    <div class="foot">
+      <span><span class="box-icon">BOX</span> = hold RISKY</span>
+      <span>Drums: 8×4 steps • 1–8 pads</span>
     </div>
   </div>
 </div>
-
-<script>
-function filterSections(val) {
-  document.querySelectorAll('.label').forEach(el => {
-    const show = (val === 'all' || el.dataset.sec === val);
-    el.classList.toggle('hidden', !show);
-  });
-}
-</script>
 
 </body>
 </html>
