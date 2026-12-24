@@ -44,7 +44,7 @@
     width: 101.6mm;
     height: 152.4mm;
     border: 1px dashed #000;
-    padding: 4.5mm 4.8mm;
+    padding: 6mm 5mm;
     background: #fff;
     display: flex;
     flex-direction: column;
@@ -55,34 +55,19 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 4mm;
-  }
-
-  /* Cutout wrappers with dashed trim guides */
-  .cutout {
-    border: 1px dashed #000;
-    padding: 1mm;
-  }
-
-  .strip-title {
-    font-size: 7.5pt;
-    font-weight: 900;
-    text-transform: uppercase;
-    text-align: center;
-    letter-spacing: 0.4px;
-    height: 4.5mm;
-    line-height: 4.5mm;
-    border-bottom: 1.5px solid #000;
-    margin-bottom: 0;
+    gap: 5mm;
   }
 
   /* Exact 1u Cherry MX vertical pitch: 5 rows x 19.05mm = 95.25mm (3.75 in) */
+  /* Single-line dashed grid using top+left borders on grid, right+bottom on cells */
   .grid-2 {
     width: 34mm;
     height: 95.25mm;
     display: grid;
     grid-template-columns: repeat(2, 17mm);
     grid-template-rows: repeat(5, 19.05mm);
+    border-top: 1px dashed #000;
+    border-left: 1px dashed #000;
   }
 
   .grid-3 {
@@ -91,10 +76,13 @@
     display: grid;
     grid-template-columns: repeat(3, 17mm);
     grid-template-rows: repeat(5, 19.05mm);
+    border-top: 1px dashed #000;
+    border-left: 1px dashed #000;
   }
 
   .k {
-    border: 1px solid #000;
+    border-right: 1px dashed #000;
+    border-bottom: 1px dashed #000;
     background: #fff;
     color: #000;
     padding: 1mm 0.5mm;
@@ -115,7 +103,7 @@
     font-size: 8pt;
   }
 
-  /* Square outline for RISKY-hold secondary functions */
+  /* Solid square outline for RISKY-hold secondary functions */
   .k .s {
     font-size: 6.5pt;
     font-weight: 800;
@@ -126,34 +114,31 @@
     color: #000;
   }
 
-  /* RISKY key: double square outline */
-  .k.risky-key {
-    border: 1.8px solid #000;
-  }
+  /* RISKY key: solid square outline around label */
   .k.risky-key .m {
-    border: 1.5px solid #000;
-    padding: 0.8mm 1mm;
+    border: 1.8px solid #000;
+    padding: 1mm 1.2mm;
     font-size: 7.5pt;
   }
 
-  /* Bottom cutout: Genre Colors + Legend */
-  .bottom-cutout {
-    border: 1px dashed #000;
-    padding: 2mm 2.5mm;
-  }
-
+  /* Bottom genre key as a clean dashed grid */
   .genre-grid {
     font-size: 8pt;
     font-weight: 800;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1.2mm 3mm;
+    border-top: 1px dashed #000;
+    border-left: 1px dashed #000;
+  }
+
+  .genre-grid span {
+    border-right: 1px dashed #000;
+    border-bottom: 1px dashed #000;
+    padding: 1.8mm 2.2mm;
   }
 
   .foot {
     margin-top: 2mm;
-    padding-top: 1.5mm;
-    border-top: 1.5px solid #000;
     font-size: 7.2pt;
     font-weight: 700;
     display: flex;
@@ -184,56 +169,50 @@
 
 <div class="sheet">
   <div class="top-row">
-    <!-- CUTOUT 1: NORMAL RIGHT 2 COLUMNS (exact 5-key height = 95.25mm) -->
-    <div class="cutout">
-      <div class="strip-title">Normal (Right 2)</div>
-      <div class="grid-2">
-        <div class="k"><div class="m">KEY +</div></div>
-        <div class="k risky-key"><div class="m">RISKY</div></div>
+    <!-- NORMAL RIGHT 2 COLUMNS (exact 5-key height = 95.25mm) -->
+    <div class="grid-2">
+      <div class="k"><div class="m">KEY +</div></div>
+      <div class="k risky-key"><div class="m">RISKY</div></div>
 
-        <div class="k"><div class="m">KEY −</div></div>
-        <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
+      <div class="k"><div class="m">KEY −</div></div>
+      <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
 
-        <div class="k"><div class="m">3rd</div></div>
-        <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
+      <div class="k"><div class="m">3rd</div></div>
+      <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
 
-        <div class="k"><div class="m">5th</div></div>
-        <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
+      <div class="k"><div class="m">5th</div></div>
+      <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
 
-        <div class="k"><div class="m">7th</div></div>
-        <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
-      </div>
+      <div class="k"><div class="m">7th</div></div>
+      <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
     </div>
 
-    <!-- CUTOUT 2: UJAM RIGHT 3 COLUMNS (exact 5-key height = 95.25mm) -->
-    <div class="cutout">
-      <div class="strip-title">UJAM (Right 3)</div>
-      <div class="grid-3">
-        <div class="k"><div class="m">RND 1</div><div class="s">+4 CC</div></div>
-        <div class="k"><div class="m">RND 0</div><div class="s">GEN +</div></div>
-        <div class="k risky-key"><div class="m">RISKY</div></div>
+    <!-- UJAM RIGHT 3 COLUMNS (exact 5-key height = 95.25mm) -->
+    <div class="grid-3">
+      <div class="k"><div class="m">RND 1</div><div class="s">+4 CC</div></div>
+      <div class="k"><div class="m">RND 0</div><div class="s">GEN +</div></div>
+      <div class="k risky-key"><div class="m">RISKY</div></div>
 
-        <div class="k"><div class="m">PHR 1</div></div>
-        <div class="k"><div class="m">PHR 2</div><div class="s">GEN −</div></div>
-        <div class="k"><div class="m">ADD 1</div></div>
+      <div class="k"><div class="m">PHR 1</div></div>
+      <div class="k"><div class="m">PHR 2</div><div class="s">GEN −</div></div>
+      <div class="k"><div class="m">ADD 1</div></div>
 
-        <div class="k"><div class="m">PHR 3</div></div>
-        <div class="k"><div class="m">PHR 4</div></div>
-        <div class="k"><div class="m">ADD 2</div></div>
+      <div class="k"><div class="m">PHR 3</div></div>
+      <div class="k"><div class="m">PHR 4</div></div>
+      <div class="k"><div class="m">ADD 2</div></div>
 
-        <div class="k"><div class="m">PHR 5</div></div>
-        <div class="k"><div class="m">PHR 6</div></div>
-        <div class="k"><div class="m">ADD 3</div></div>
+      <div class="k"><div class="m">PHR 5</div></div>
+      <div class="k"><div class="m">PHR 6</div></div>
+      <div class="k"><div class="m">ADD 3</div></div>
 
-        <div class="k"><div class="m">STOP</div></div>
-        <div class="k"><div class="m">END</div><div class="s">BANK</div></div>
-        <div class="k"><div class="m">ADD 4</div></div>
-      </div>
+      <div class="k"><div class="m">STOP</div></div>
+      <div class="k"><div class="m">END</div><div class="s">BANK</div></div>
+      <div class="k"><div class="m">ADD 4</div></div>
     </div>
   </div>
 
-  <!-- CUTOUT 3: GENRE COLORS + LEGEND -->
-  <div class="bottom-cutout">
+  <!-- BOTTOM GENRE COLORS (dashed grid) -->
+  <div>
     <div class="genre-grid">
       <span>0 Red — Mugglin</span>
       <span>3 Green — Jazz</span>
