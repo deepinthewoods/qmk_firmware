@@ -114,24 +114,27 @@
     color: #000;
   }
 
-  .strip {
+  .genre-grid {
     margin-top: 2.2mm;
     padding-top: 1.5mm;
     border-top: 2px solid #000;
     font-size: 7.5pt;
     font-weight: 800;
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 1mm 2.5mm;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8mm 3mm;
   }
 
   .strip.sub {
-    margin-top: 1.2mm;
+    margin-top: 1.4mm;
     padding-top: 1mm;
     border-top: 1px solid #000;
     font-size: 7pt;
     font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1mm 2mm;
   }
 
   @media print {
@@ -205,17 +208,17 @@
     </div>
   </div>
 
-  <!-- Compact Genre / System color strip -->
-  <div class="strip">
-    <span>0:R Mugglin</span>
-    <span>1:O Pop</span>
-    <span>2:Y Rock</span>
-    <span>3:G Jazz</span>
-    <span>4:C Class</span>
-    <span>5:B All</span>
+  <!-- Full color names Genre / System key -->
+  <div class="genre-grid">
+    <span>0 Red — Mugglin</span>
+    <span>3 Green — Jazz</span>
+    <span>1 Orange — Pop</span>
+    <span>4 Cyan — Classical</span>
+    <span>2 Yellow — Rock</span>
+    <span>5 Blue — All Chords</span>
   </div>
   <div class="strip sub">
-    <span>Black tag = hold RISKY</span>
+    <span>Inverted tag = hold RISKY</span>
     <span>Drums: Top-L 8×4 steps • Bot 1–8 pads</span>
   </div>
 </div>
