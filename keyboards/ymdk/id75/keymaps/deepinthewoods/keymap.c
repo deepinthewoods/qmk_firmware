@@ -45,6 +45,22 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
+#define ABLETON_CC_GEN_SPEED    30   // App -> ID75: 0..127 generative tick ms (50..380ms)
+#define ABLETON_CC_GEN_DENSITY  31   // App -> ID75: 1..6 max notes per tick
+#define ABLETON_CC_GEN_CHAN     32   // App -> ID75: 0..15 output MIDI channel
+#define ABLETON_CC_GEN_OCT      33   // App -> ID75: 1..6 base octave
+#define ABLETON_CC_GEN_VARIANT  34   // App -> ID75: 0..3 rule/physics variant
+#define ABLETON_CC_GEN_GRAVITY  35   // App -> ID75: 0..2 gravity strength
+#define ABLETON_CC_GEN_GATE     36   // App -> ID75: 1..127 gate duration %
+#define ABLETON_CC_GEN_PAUSE    37   // App -> ID75: 0=run, 1+=pause
+#define ABLETON_CC_GEN_CLEAR    38   // App -> ID75: clear canvas + stop notes
+#define ABLETON_CC_POLY_CTRL    39   // App -> ID75: (lane<<4)|len(1..15), or 127=toggle play
+#define ABLETON_CC_MIXER_SEL    40   // Bidirectional: (param_0_3 << 4) | track_0_11
+#define ABLETON_CC_MIXER_VAL    41   // Bidirectional: 0..127 value for target in CC 40
+#define ABLETON_CC_MIXER_VU     42   // Ableton -> ID75: (track_0_11 << 3) | vu_0_5
+#define ABLETON_CC_MACRO_BASE   44   // Bidirectional: CC 44..55 = 12 device macros (0..127)
+#define ABLETON_CC_MACRO_ACT    56   // ID75 -> Ableton: 0=PrevDev,1=NextDev,2=ToggleOn,3=Lock
+#define ABLETON_CC_FX_BASE      60   // ID75 -> Ableton: CC 60..74 = 15 punch-in FX columns (0..127)
 #define ABLETON_CC_TRANSPORT    79   // Ableton -> ID75: bit0=is_playing, bit1=session_record
 #define ABLETON_CC_CLIP_INDEX   80   // Bidirectional: 0..47 clip (row*12+col) | Ableton->ID75: 48..51 scene, 52..63 track
 #define ABLETON_CC_CLIP_STATE   81   // Ableton -> ID75: 0=empty,1=stopped,2=playing,3=queued,4=rec,5=rec_queued,127=clear all
@@ -136,9 +152,10 @@ static int8_t get_scale_family_index(uint16_t mask) {
 #define DRUM_PLAYHEAD_STOPPED   127
 #define DRUM_SLIDER_START_COL   8
 #define DRUM_SLIDER_COLS        7
-#define DRUM_SAMPLE_START_COL   10
+#define DRUM_SAMPLE_START_COL   8    // 5x5 Drum Selection: cols 8..12 (left of far-right 2x5 special keys)
 #define DRUM_SAMPLE_COLS        5
 #define DRUM_SAMPLE_ROWS        5
+#define DRUM_CTRL_START_COL     13   // 2x5 Special Keys: cols 13..14 (same far-right position as Normal mode!)
 #define DRUM_SAMPLE_NONE        127
 #define DRUM_NUM_LAYERS         4
 #define DRUM_LAYER_CLEAR_VAL    64
@@ -167,11 +184,38 @@ static int8_t get_scale_family_index(uint16_t mask) {
 // Uses QMK's global `midi_device` from qmk_midi.h (initialized by setup_midi())
 
 typedef enum {
-    MODE_NORMAL = 0,
-    MODE_UJAM = 1,
+    MODE_NORMAL         = 0,
+    MODE_UJAM           = 1,
     MODE_DRUM_SEQUENCER = 2,
-    MODE_CLIP_LAUNCHER = 3,
+    MODE_CLIP_LAUNCHER  = 3,
+    MODE_MIXER          = 4,
+    MODE_MACROS         = 5,
+    MODE_MELODIC_SEQ    = 6,
+    MODE_PUNCH_FX       = 7,
+    MODE_ALT_PLAY       = 8,
+    MODE_GUIDE_TONE     = 9,
+    MODE_MODAL_MATRIX   = 10,
+    MODE_STRUM_HARP     = 11,
+    MODE_POLYMETRIC     = 12,
+    MODE_BOUNCING_BALLS = 13,
+    MODE_GAME_OF_LIFE   = 14,
+    MODE_RIPPLE_POND    = 15,
+    MODE_GRAVITY_ORBITS = 16,
+    MODE_RAIN_PINBALL   = 17,
+    MODE_SANDPILE       = 18,
+    MODE_COUNT          = 19,
 } device_mode_t;
+
+static inline bool is_generative_mode(device_mode_t m) {
+    return (m >= MODE_BOUNCING_BALLS && m <= MODE_SANDPILE);
+}
+
+// 5x RISKY-tap Custom Mode Picker overlay state
+static bool     mode_picker_active = false;
+static bool     manual_mode_lock   = false;  // When true, Ableton track switches won't kick out of custom mode
+static uint8_t  risky_tap_count    = 0;
+static uint16_t risky_tap_timer    = 0;
+static uint8_t  risky_saved_res    = 0;
 
 static device_mode_t current_mode          = MODE_NORMAL;
 static uint16_t      current_scale_mask    = MAJOR_SCALE_MASK;  // 12-bit mask of active scale intervals
@@ -1295,10 +1339,10 @@ static void update_drum_sequencer_leds(void) {
     bool    editing = (drum_held_step >= 0 || drum_held_pad >= 0);
 
     if (!editing) {
-        // Top 2x2 of cols 8..9 (vis_row 0..1, vis_col 8..9): 4 Drum Layer keys (0=Main, 1..3=Layers)
+        // Top 2x2 of far-right cols 13..14 (vis_row 0..1): 4 Drum Layer keys (0=Main, 1..3=Layers)
         for (uint8_t l = 0; l < DRUM_NUM_LAYERS; l++) {
             uint8_t lr  = l / 2;
-            uint8_t lc  = DRUM_SLIDER_START_COL + (l % 2);
+            uint8_t lc  = DRUM_CTRL_START_COL + (l % 2);
             uint8_t led = drum_pad_layer_led[cur_pad][l];
             if (drum_held_layer >= 0 && (uint8_t)drum_held_layer == l) {
                 set_vis_led_rgb(lc, lr, 255, 255, 255);  // Bright white while holding layer key
@@ -1312,34 +1356,34 @@ static void update_drum_sequencer_leds(void) {
             }
         }
 
-        // Row 2, cols 8..9: BAR- / BAR+ (color reflects active bar count: 1=Red, 2=Green, 4=Cyan, 8=Blue, other=Yellow)
+        // Row 2, cols 13..14: BAR- / BAR+ (color reflects active bar count: 1=Red, 2=Green, 4=Cyan, 8=Blue, other=Yellow)
         uint8_t br = 220, bg = 200, bb = 0;  // Yellow fallback
         if (drum_num_bars <= 1)      { br = 255; bg = 30;  bb = 0;   }  // 1 bar: Red
         else if (drum_num_bars == 2) { br = 0;   bg = 220; bb = 40;  }  // 2 bars: Green
         else if (drum_num_bars == 4) { br = 0;   bg = 210; bb = 255; }  // 4 bars: Cyan
         else if (drum_num_bars >= 8) { br = 40;  bg = 80;  bb = 255; }  // 8+ bars: Blue
-        set_vis_led_rgb(DRUM_SLIDER_START_COL + 0, 2, br, bg, bb);
-        set_vis_led_rgb(DRUM_SLIDER_START_COL + 1, 2, br, bg, bb);
+        set_vis_led_rgb(DRUM_CTRL_START_COL + 0, 2, br, bg, bb);
+        set_vis_led_rgb(DRUM_CTRL_START_COL + 1, 2, br, bg, bb);
 
-        // Row 3, cols 8..9: CLIP- / CLIP+ (color reflects active Ableton clip color hue via CC 89)
+        // Row 3, cols 13..14: CLIP- / CLIP+ (color reflects active Ableton clip color hue via CC 89)
         if (drum_clip_color == 0) {
-            set_vis_led_rgb(DRUM_SLIDER_START_COL + 0, 3, 90, 90, 90);
-            set_vis_led_rgb(DRUM_SLIDER_START_COL + 1, 3, 90, 90, 90);
+            set_vis_led_rgb(DRUM_CTRL_START_COL + 0, 3, 90, 90, 90);
+            set_vis_led_rgb(DRUM_CTRL_START_COL + 1, 3, 90, 90, 90);
         } else {
             HSV chsv = { (uint8_t)(((uint16_t)(drum_clip_color - 1) * 255U) / 126U), 255, 255 };
             RGB crgb = hsv_to_rgb(chsv);
-            set_vis_led_rgb(DRUM_SLIDER_START_COL + 0, 3, crgb.r, crgb.g, crgb.b);
-            set_vis_led_rgb(DRUM_SLIDER_START_COL + 1, 3, crgb.r, crgb.g, crgb.b);
+            set_vis_led_rgb(DRUM_CTRL_START_COL + 0, 3, crgb.r, crgb.g, crgb.b);
+            set_vis_led_rgb(DRUM_CTRL_START_COL + 1, 3, crgb.r, crgb.g, crgb.b);
         }
 
-        // Row 4, col 8: BANK (Page 1 pads 1-8 = Cyan, Page 2 pads 9-16 = Magenta)
+        // Row 4, col 13: BANK (Page 1 pads 1-8 = Cyan, Page 2 pads 9-16 = Magenta)
         if (drum_pad_bank == 0) {
-            set_vis_led_rgb(DRUM_SLIDER_START_COL + 0, 4, 0, 180, 255);
+            set_vis_led_rgb(DRUM_CTRL_START_COL + 0, 4, 0, 180, 255);
         } else {
-            set_vis_led_rgb(DRUM_SLIDER_START_COL + 0, 4, 220, 40, 255);
+            set_vis_led_rgb(DRUM_CTRL_START_COL + 0, 4, 220, 40, 255);
         }
 
-        // Row 4, col 9: RES (0=1/16 Green, 1=1/8 Cyan, 2=1/32 Orange, 3=1/16T Yellow)
+        // Row 4, col 14: RES (0=1/16 Green, 1=1/8 Cyan, 2=1/32 Orange, 3=1/16T Yellow)
         static const uint8_t RES_COLORS[DRUM_NUM_RES][3] = {
             {  0, 230,  50},  // 0: 1/16 (Green)
             {  0, 210, 255},  // 1: 1/8  (Cyan)
@@ -1347,7 +1391,7 @@ static void update_drum_sequencer_leds(void) {
             {255, 220,   0},  // 3: 1/16T (Yellow)
         };
         uint8_t r_idx = (drum_step_res < DRUM_NUM_RES) ? drum_step_res : 0;
-        set_vis_led_rgb(DRUM_SLIDER_START_COL + 1, 4, RES_COLORS[r_idx][0], RES_COLORS[r_idx][1], RES_COLORS[r_idx][2]);
+        set_vis_led_rgb(DRUM_CTRL_START_COL + 1, 4, RES_COLORS[r_idx][0], RES_COLORS[r_idx][1], RES_COLORS[r_idx][2]);
 
         // Rightmost 5x5 (cols 10..14): Sample Selector for active layer (held layer or Main layer 0)
         uint8_t active_layer = (drum_held_layer >= 0) ? (uint8_t)drum_held_layer : 0;
@@ -1682,13 +1726,148 @@ static void overlay_playback_feedback_leds(int start_x) {
     }
 }
 
+void setKeyLEDs(int8_t keySignature);
+void set_device_mode(device_mode_t new_mode);
+void update_next_chord_leds(void);
+
+#include "id75_extra_modes.h"
+#include "id75_generative.h"
+
+// ============================================================================
+// 5x RISKY-Tap Custom Mode Picker Overlay (4 rows x 6 cols on top-left)
+// ============================================================================
+typedef struct {
+    uint8_t       vis_row;
+    uint8_t       vis_col;
+    device_mode_t mode;
+    bool          unlock_auto;
+    uint8_t       r, g, b;
+} mode_picker_entry_t;
+
+static const mode_picker_entry_t MODE_PICKER_ENTRIES[] = {
+    // Row 0: Auto + Part 1 (Push / Grid Modes)
+    {0, 0, MODE_NORMAL,         true,  255, 255, 255}, // White: Auto / Normal
+    {0, 1, MODE_MIXER,          false,   0, 230,  60}, // Green: 12-Ch Mixer + VU
+    {0, 2, MODE_MACROS,         false,   0, 210, 255}, // Cyan: Device Macros + A/B Morph
+    {0, 3, MODE_MELODIC_SEQ,    false,  40,  90, 255}, // Blue: 32-Step Melodic Seq
+    {0, 4, MODE_PUNCH_FX,       false, 255,  30,  30}, // Red: Punch-In FX
+    {0, 5, MODE_ALT_PLAY,       false, 255, 230,   0}, // Yellow: Alt Layouts (In-Key/Split/Harmonic)
+    // Row 1: Part 2 (#1-#4 Novel Musical Modes)
+    {1, 0, MODE_GUIDE_TONE,     false, 255, 190,   0}, // Gold: Guide-Tone Fretboard
+    {1, 1, MODE_MODAL_MATRIX,   false, 255, 100,   0}, // Orange: Modal Brightness Matrix
+    {1, 2, MODE_STRUM_HARP,     false, 255,  50, 170}, // Hot Pink: Omnichord Strum Harp
+    {1, 3, MODE_POLYMETRIC,     false, 160,  50, 255}, // Violet: 5-Lane Polymetric (1..15)
+    // Row 2: Part 2 (#5 Full-75-Key Audience Physics & Cellular Automata Suite)
+    {2, 0, MODE_BOUNCING_BALLS, false, 110, 255,   0}, // Lime: Bouncing Balls
+    {2, 1, MODE_GAME_OF_LIFE,   false,   0, 210, 165}, // Teal: Game of Life / Automata
+    {2, 2, MODE_RIPPLE_POND,    false,  60, 235, 255}, // Aqua: Ripple Pond Interference
+    {2, 3, MODE_GRAVITY_ORBITS, false, 255,  85,  90}, // Coral: Gravity Orbits
+    {2, 4, MODE_RAIN_PINBALL,   false,  70, 155, 255}, // Sky Blue: Rain & Pinball
+    {2, 5, MODE_SANDPILE,       false, 255, 150,  30}, // Warm Gold: Sandpile Avalanche
+    // Row 3: Manual Force Core Modes (handy standalone without Ableton)
+    {3, 0, MODE_UJAM,           false, 140,  40, 200}, // Purple: UJAM Mode
+    {3, 1, MODE_DRUM_SEQUENCER, false, 255,  70,   0}, // Amber-Red: Drum Sequencer
+    {3, 2, MODE_CLIP_LAUNCHER,  false,  80, 255, 160}, // Mint: Clip Launcher
+};
+#define MODE_PICKER_COUNT (sizeof(MODE_PICKER_ENTRIES) / sizeof(MODE_PICKER_ENTRIES[0]))
+
+static void update_mode_picker_leds(void) {
+    rgb_matrix_set_color_all(0, 0, 0);
+    bool pulse_hi = ((timer_read() / 220U) & 1U) == 0;  // 2.27 Hz (< 3 Hz safe)
+
+    for (uint8_t i = 0; i < MODE_PICKER_COUNT; i++) {
+        const mode_picker_entry_t *e = &MODE_PICKER_ENTRIES[i];
+        bool is_cur = (e->mode == current_mode) && (!e->unlock_auto || !manual_mode_lock);
+        if (is_cur) {
+            if (pulse_hi) set_vis_led_rgb(e->vis_col, e->vis_row, 255, 255, 255);
+            else          set_vis_led_rgb(e->vis_col, e->vis_row, e->r, e->g, e->b);
+        } else {
+            set_vis_led_rgb(e->vis_col, e->vis_row, e->r, e->g, e->b);
+        }
+    }
+    // Pulse physical RISKY key white so user knows tapping it cancels the picker
+    rgb_matrix_set_color(g_led_config.matrix_co[0][0], pulse_hi ? 255 : 90, pulse_hi ? 255 : 90, pulse_hi ? 255 : 90);
+}
+
+static bool process_mode_picker_key(uint8_t row, uint8_t col, bool pressed) {
+    if (!pressed) return false;
+    if (row == 0 && col == 0) {
+        mode_picker_active = false;
+        update_next_chord_leds();
+        return false;
+    }
+    uint8_t vis_row = mat_to_vis_row(row);
+    uint8_t vis_col = mat_to_vis_col(col);
+    for (uint8_t i = 0; i < MODE_PICKER_COUNT; i++) {
+        const mode_picker_entry_t *e = &MODE_PICKER_ENTRIES[i];
+        if (e->vis_row == vis_row && e->vis_col == vis_col) {
+            mode_picker_active = false;
+            if (e->unlock_auto) {
+                manual_mode_lock = false;
+                set_device_mode(MODE_NORMAL);
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MODE, 0);  // Resync from Ableton
+            } else {
+                manual_mode_lock = true;
+                set_device_mode(e->mode);
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MODE, (uint8_t)e->mode);
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
 void update_next_chord_leds(void) {
+    if (mode_picker_active) {
+        update_mode_picker_leds();
+        return;
+    }
     if (current_mode == MODE_DRUM_SEQUENCER) {
         update_drum_sequencer_leds();
         return;
     }
     if (current_mode == MODE_CLIP_LAUNCHER) {
         update_clip_launcher_leds();
+        return;
+    }
+    if (current_mode == MODE_MIXER) {
+        update_mixer_leds();
+        return;
+    }
+    if (current_mode == MODE_MACROS) {
+        update_macro_leds();
+        return;
+    }
+    if (current_mode == MODE_MELODIC_SEQ) {
+        update_mseq_leds();
+        return;
+    }
+    if (current_mode == MODE_PUNCH_FX) {
+        update_punch_fx_leds();
+        return;
+    }
+    if (current_mode == MODE_ALT_PLAY) {
+        update_alt_play_leds();
+        return;
+    }
+    if (current_mode == MODE_GUIDE_TONE) {
+        update_guide_tone_leds();
+        return;
+    }
+    if (current_mode == MODE_MODAL_MATRIX) {
+        update_modal_matrix_leds();
+        return;
+    }
+    if (current_mode == MODE_STRUM_HARP) {
+        update_strum_leds();
+        return;
+    }
+    if (current_mode == MODE_POLYMETRIC) {
+        update_poly_leds();
+        return;
+    }
+    if (is_generative_mode(current_mode)) {
+        gen_render_active(current_mode);
         return;
     }
 
@@ -1887,6 +2066,13 @@ void set_device_mode(device_mode_t new_mode) {
 
     stop_all_held_chords();
     stop_all_ujam_keys();
+    alt_stop_all();
+    modal_stop_chord();
+    strum_stop_all();
+    mseq_stop_sounding();
+    poly_stop_all();
+    gen_stop_all_notes();
+    fx_clear_all();
     ujam_normal_override = false;
     risky_mode = false;
     sus2_active = false;
@@ -1906,9 +2092,11 @@ void set_device_mode(device_mode_t new_mode) {
     drum_layer_tap_count = 0;
     drum_layer_sample_used = false;
     clip_held_mod = -1;
+    mixer_held_mod = -1;
+    mseq_held_step = -1;
 
-    if (new_mode == MODE_NORMAL) {
-        current_mode = MODE_NORMAL;
+    if (new_mode == MODE_NORMAL || new_mode == MODE_GUIDE_TONE) {
+        current_mode = new_mode;
         LOWER_OCTAVE_MODE = false;
         layer_off(1);
         update_next_chords();
@@ -1920,15 +2108,13 @@ void set_device_mode(device_mode_t new_mode) {
         layer_on(1);
         update_next_chords();
         update_next_chord_leds();
-    } else if (new_mode == MODE_DRUM_SEQUENCER) {
-        current_mode = MODE_DRUM_SEQUENCER;
+    } else if (new_mode < MODE_COUNT) {
+        current_mode = new_mode;
         LOWER_OCTAVE_MODE = false;
         layer_off(1);
-        update_next_chord_leds();
-    } else if (new_mode == MODE_CLIP_LAUNCHER) {
-        current_mode = MODE_CLIP_LAUNCHER;
-        LOWER_OCTAVE_MODE = false;
-        layer_off(1);
+        if (new_mode == MODE_GRAVITY_ORBITS && !g_orbits_init) {
+            orbits_clear();
+        }
         update_next_chord_leds();
     }
 }
@@ -2057,6 +2243,72 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
             case 123:
                 fb_clear_all();  // Global All Notes Off across all 12 feedback tracks
                 break;
+            // --- Generative / Audience Engine Controller Settings (CC 30..39) ---
+            case ABLETON_CC_GEN_SPEED:
+                gen_tick_ms = (uint16_t)(50U + ((uint32_t)val * 330UL) / 127UL);
+                break;
+            case ABLETON_CC_GEN_DENSITY:
+                gen_density_cap = (val < 1) ? 1 : (val > 6) ? 6 : val;
+                break;
+            case ABLETON_CC_GEN_CHAN:
+                gen_midi_ch = val & 0x0FU;
+                break;
+            case ABLETON_CC_GEN_OCT:
+                gen_base_oct = (val < 1) ? 1 : (val > 6) ? 6 : (int8_t)val;
+                break;
+            case ABLETON_CC_GEN_VARIANT:
+                gen_rule_variant = val & 0x03U;
+                break;
+            case ABLETON_CC_GEN_GRAVITY:
+                gen_gravity = (val > 2) ? 2 : val;
+                break;
+            case ABLETON_CC_GEN_GATE:
+                gen_note_dur_pct = (val < 15) ? 15 : val;
+                break;
+            case ABLETON_CC_GEN_PAUSE:
+                gen_paused = (val > 0);
+                if (gen_paused) gen_stop_all_notes();
+                break;
+            case ABLETON_CC_GEN_CLEAR:
+                gen_clear_current(current_mode);
+                break;
+            case ABLETON_CC_POLY_CTRL:
+                if (val == 127) {
+                    poly_playing = !poly_playing;
+                    if (!poly_playing) poly_stop_all();
+                } else {
+                    uint8_t lane = (val >> 4) & 0x07U;
+                    uint8_t len  = val & 0x0FU;
+                    if (lane < 5 && len >= 1 && len <= 15) {
+                        poly_len[lane] = len;
+                        if (poly_pos[lane] >= len) poly_pos[lane] = 0;
+                    }
+                }
+                break;
+            // --- Mixer & Macro Inbound Sync (CC 40..55) ---
+            case ABLETON_CC_MIXER_SEL:
+                mixer_rx_track = val;
+                break;
+            case ABLETON_CC_MIXER_VAL: {
+                uint8_t pg  = (mixer_rx_track >> 4) & 0x03U;
+                uint8_t trk = mixer_rx_track & 0x0FU;
+                if (trk < 12) mixer_values[pg][trk] = val;
+                break;
+            }
+            case ABLETON_CC_MIXER_VU: {
+                uint8_t trk = (val >> 3) & 0x0FU;
+                uint8_t lv  = val & 0x07U;
+                if (trk < 12) mixer_vu[trk] = (lv > 5) ? 5 : lv;
+                break;
+            }
+            case ABLETON_CC_MACRO_BASE + 0:  case ABLETON_CC_MACRO_BASE + 1:
+            case ABLETON_CC_MACRO_BASE + 2:  case ABLETON_CC_MACRO_BASE + 3:
+            case ABLETON_CC_MACRO_BASE + 4:  case ABLETON_CC_MACRO_BASE + 5:
+            case ABLETON_CC_MACRO_BASE + 6:  case ABLETON_CC_MACRO_BASE + 7:
+            case ABLETON_CC_MACRO_BASE + 8:  case ABLETON_CC_MACRO_BASE + 9:
+            case ABLETON_CC_MACRO_BASE + 10: case ABLETON_CC_MACRO_BASE + 11:
+                macro_vals[cc - ABLETON_CC_MACRO_BASE] = val;
+                break;
             case ABLETON_CC_TRANSPORT:
                 clip_transport_flags = val;
                 break;
@@ -2175,8 +2427,16 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
                 setKeyLEDs_internal(val, false);
                 break;
             case ABLETON_CC_MODE:
-                if (val <= MODE_CLIP_LAUNCHER) {
-                    set_device_mode((device_mode_t)val);
+                if (val == 127) {
+                    // Explicit unlock from Ableton/app
+                    manual_mode_lock = false;
+                } else if (val < MODE_COUNT) {
+                    // If user manually locked a custom mode, ignore routine auto-switches (0..3)
+                    // unless app explicitly selects a custom mode (>=4) or lock is off.
+                    if (!manual_mode_lock || val >= 4) {
+                        if (val >= 4) manual_mode_lock = true;
+                        set_device_mode((device_mode_t)val);
+                    }
                 }
                 break;
             case ABLETON_CC_DRUM_PAD:
@@ -2383,6 +2643,13 @@ void housekeeping_task_user(void) {
         startup_resync_sent = true;
         // Request initial state sync from Ableton Control Surface if connected
         midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MODE, 0);
+    }
+    if (current_mode == MODE_MELODIC_SEQ) {
+        mseq_tick();
+    } else if (current_mode == MODE_POLYMETRIC) {
+        poly_tick();
+    } else if (is_generative_mode(current_mode)) {
+        gen_tick_active(current_mode);
     }
 }
 
@@ -2652,6 +2919,74 @@ bool process_midi_messages(uint16_t keycode, keyrecord_t *record) {
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     xprintf("process_record_user called: keycode = %u %d\n", keycode, midiR);
 
+    // Custom Mode Picker overlay intercepts all keys when open
+    if (mode_picker_active) {
+        return process_mode_picker_key(record->event.key.row, record->event.key.col, record->event.pressed);
+    }
+
+    // Global 5x rapid tap on physical RISKY button (matrix row 0, col 0) opens Mode Picker from ANY mode!
+    if (record->event.key.row == 0 && record->event.key.col == 0) {
+        if (record->event.pressed) {
+            if (risky_tap_count > 0 && timer_elapsed(risky_tap_timer) < 500) {
+                risky_tap_count++;
+            } else {
+                risky_tap_count = 1;
+                risky_saved_res = drum_step_res;
+            }
+            risky_tap_timer = timer_read();
+            if (risky_tap_count >= 5) {
+                risky_tap_count = 0;
+                if (current_mode == MODE_DRUM_SEQUENCER) {
+                    drum_step_res = risky_saved_res;  // Restore RES if it cycled during the 5x tap
+                }
+                risky_mode = false;
+                mode_picker_active = true;
+                update_next_chord_leds();
+                return false;
+            }
+        }
+    } else if (record->event.pressed) {
+        risky_tap_count = 0;
+    }
+
+    // Dispatch new custom modes (all visual coordinates 0..4, 0..14)
+    if (current_mode == MODE_MIXER) {
+        process_mixer_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_MACROS) {
+        process_macro_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_MELODIC_SEQ) {
+        process_mseq_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_PUNCH_FX) {
+        process_punch_fx_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_ALT_PLAY) {
+        process_alt_play_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_MODAL_MATRIX) {
+        process_modal_matrix_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_STRUM_HARP) {
+        process_strum_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_POLYMETRIC) {
+        process_poly_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (is_generative_mode(current_mode)) {
+        gen_key_active(current_mode, mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+
     if (current_mode == MODE_CLIP_LAUNCHER) {
         uint8_t vis_row = mat_to_vis_row(record->event.key.row);
         uint8_t vis_col = mat_to_vis_col(record->event.key.col);
@@ -2776,12 +3111,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             uint8_t cur_pad = drum_abs_pad();
 
             // Idle (no step and no drum pad held):
-            //   - Top 2x2 of cols 8..9 (rows 0..1): Drum Layer buttons 0..3 (momentary CC 92..95 = 127/0, 3x-tap = 64)
-            //   - Bottom 2x3 of cols 8..9 (rows 2..4): BAR-/+ (CC 88), CLIP-/+ (CC 89), BANK (CC 90), RES (CC 91)
-            //   - Rightmost 5x5 (cols 10..14): Sample Selector (CC 96 = 0..24) for held layer (or Main layer 0)
+            //   - Middle 5x5 (cols 8..12, rows 0..4): Sample Selector (CC 96 = 0..24) for held layer (or Main layer 0)
+            //   - Far-right 2x5 (cols 13..14):
+            //       * Top 2x2 (rows 0..1): Drum Layer buttons 0..3 (momentary CC 92..95 = 127/0, 3x-tap = 64)
+            //       * Bottom 2x3 (rows 2..4): BAR-/+ (CC 88), CLIP-/+ (CC 89), BANK (CC 90), RES (CC 91)
             if (drum_held_step < 0 && drum_held_pad < 0) {
-                if (vis_col < DRUM_SAMPLE_START_COL && vis_row < 2) {
-                    uint8_t layer = (vis_row * 2) + (vis_col - DRUM_SLIDER_START_COL);  // 0..3
+                if (vis_col >= DRUM_CTRL_START_COL && vis_row < 2) {
+                    uint8_t layer = (vis_row * 2) + (vis_col - DRUM_CTRL_START_COL);  // 0..3
                     if (record->event.pressed) {
                         if (drum_layer_tap_idx == (int8_t)layer &&
                             timer_elapsed(drum_layer_tap_timer) < 650 &&
@@ -2812,8 +3148,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         }
                         midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_LAYER_0 + layer, 0);
                     }
-                } else if (record->event.pressed && vis_col < DRUM_SAMPLE_START_COL && vis_row >= 2) {
-                    bool is_right = (vis_col == DRUM_SLIDER_START_COL + 1);
+                } else if (record->event.pressed && vis_col >= DRUM_CTRL_START_COL && vis_row >= 2) {
+                    bool is_right = (vis_col == DRUM_CTRL_START_COL + 1);
                     if (vis_row == 2) {
                         // BAR - (0) / BAR + (127)
                         midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_DRUM_BARS, is_right ? 127 : 0);

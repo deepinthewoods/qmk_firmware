@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ID75 Custom Mode Picker 4×6 Thermal Label (5× RISKY)</title>
+<style>
+  @page {
+    size: 6in 4in;
+    margin: 0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #fff;
+    color: #000;
+    padding: 8px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .toolbar {
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    border: 1.5px solid #000;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .toolbar button {
+    background: #fff;
+    color: #000;
+    border: 2px solid #000;
+    padding: 4px 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* Exact 6x4 in landscape thermal sheet: 152.4mm x 101.6mm, no outer border */
+  .sheet {
+    width: 152.4mm;
+    height: 101.6mm;
+    padding: 3mm 4mm;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  /* 6 cols x 4 rows Mode Picker map — exact 1u square keys (19.05mm x 19.05mm) */
+  /* Total size: 114.30mm x 76.20mm */
+  .grid-6 {
+    width: 114.30mm;
+    height: 76.20mm;
+    display: grid;
+    grid-template-columns: repeat(6, 19.05mm);
+    grid-template-rows: repeat(4, 19.05mm);
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+  }
+
+  .k {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    background: #fff;
+    color: #000;
+    padding: 0.8mm 0.35mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+    line-height: 1.05;
+    overflow: hidden;
+  }
+
+  .k .c {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 8.5pt;
+    font-weight: 400;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+  }
+
+  .k .m {
+    font-size: 10.2pt;
+    font-weight: 900;
+    letter-spacing: -0.4px;
+    line-height: 1.05;
+  }
+
+  .k.auto .m {
+    border: 1.5px solid #000;
+    padding: 0.5mm 0.9mm;
+  }
+
+  .k.empty {
+    background: #fff;
+  }
+
+  @media print {
+    body { padding: 0; }
+    .toolbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span><strong>4×6 in Landscape Thermal Label (5× RISKY Mode Picker — Top-Left 6×4 Keys)</strong> — Print at <strong>100% scale</strong></span>
+  <button onclick="window.print()">Print</button>
+</div>
+
+<div class="sheet">
+  <div class="grid-6">
+    <!-- Row 0: Auto + Part 1 Modes -->
+    <div class="k auto"><div class="c">White</div><div class="m">AUTO</div></div>
+    <div class="k"><div class="c">Green</div><div class="m">MIXER</div></div>
+    <div class="k"><div class="c">Cyan</div><div class="m">MACROS</div></div>
+    <div class="k"><div class="c">Blue</div><div class="m">MEL<br>SEQ</div></div>
+    <div class="k"><div class="c">Red</div><div class="m">PUNCH<br>FX</div></div>
+    <div class="k"><div class="c">Yellow</div><div class="m">ALT<br>PLAY</div></div>
+
+    <!-- Row 1: Part 2 #1-#4 Novel Musical Modes -->
+    <div class="k"><div class="c">Gold</div><div class="m">GUIDE<br>TONE</div></div>
+    <div class="k"><div class="c">Orange</div><div class="m">MODAL<br>GRID</div></div>
+    <div class="k"><div class="c">Pink</div><div class="m">STRUM<br>HARP</div></div>
+    <div class="k"><div class="c">Violet</div><div class="m">POLY<br>METRIC</div></div>
+    <div class="k empty"></div>
+    <div class="k empty"></div>
+
+    <!-- Row 2: Part 2 #5 Audience Physics & Cellular Automata (All 75 Keys!) -->
+    <div class="k"><div class="c">Lime</div><div class="m">BALLS</div></div>
+    <div class="k"><div class="c">Teal</div><div class="m">GAME<br>LIFE</div></div>
+    <div class="k"><div class="c">Aqua</div><div class="m">RIPPLE<br>POND</div></div>
+    <div class="k"><div class="c">Coral</div><div class="m">ORBITS</div></div>
+    <div class="k"><div class="c">Sky</div><div class="m">PIN<br>BALL</div></div>
+    <div class="k"><div class="c">Amber</div><div class="m">SAND<br>PILE</div></div>
+
+    <!-- Row 3: Manual Core Overrides -->
+    <div class="k"><div class="c">Purple</div><div class="m">UJAM</div></div>
+    <div class="k"><div class="c">Red-Org</div><div class="m">DRUMS</div></div>
+    <div class="k"><div class="c">Mint</div><div class="m">CLIPS</div></div>
+    <div class="k empty"></div>
+    <div class="k empty"></div>
+    <div class="k"><div class="c">5× Top-R</div><div class="m">MODES</div></div>
+  </div>
+</div>
+
+</body>
+</html>
