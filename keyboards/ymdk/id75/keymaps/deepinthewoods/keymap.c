@@ -1071,12 +1071,28 @@ void update_next_chord_leds(void) {
             }
         }
 
-        // When risky key is held in layout 1, show genre color on ADD1 (y=1,x=0) & ADD2 (y=2,x=0)
-        // — exact same physical keys as SUS2 & SUS4 in Normal mode!
+        // When risky key is held in layout 1, show the exact same shift LEDs on cols 0-1 as Normal mode:
+        //   x=0, y=1..2: Genre color (GEN-/GEN+)
+        //   x=0, y=3..4: Extra octaves color (EXT+/EXT-)
+        //   x=1, y=2..4: 9th / 11th / 13th extension toggle states
         if (risky_mode) {
             uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
             set_xy_led(0, 1, system_color);  // ADD1 position (GEN -)
             set_xy_led(0, 2, system_color);  // ADD2 position (GEN +)
+
+            rgb_matrix_set_color(g_led_config.matrix_co[3][0], 0, 0, 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[4][0], 0, 0, 0);
+            if (extra_octaves > 0) {
+                uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extra_octaves) - 1;
+                set_xy_led(0, 3, extraOctColor);
+            } else if (extra_octaves < 0) {
+                uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extra_octaves) - 1;
+                set_xy_led(0, 4, extraOctColor);
+            }
+
+            rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
         }
     } else {
         // Normal mode (probability-shaded in Markov modes)
@@ -1719,35 +1735,54 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 update_next_chord_leds();
                 return false;
             }
-            // RISKY + ADD1 (r=1, c=0): Genre / System Down (same key as SUS2 in Normal mode)
-            if (risky_mode && r == 1 && c == 0) {
-                if (current_system > 0) {
-                    current_system--;
-                    prev_chord_index   = 0;
-                    last_chord_index   = 1;
-                    risky_chord_played = false;
-                }
-                update_next_chords();
-                update_next_chord_leds();
-                return false;
-            }
-            // RISKY + ADD2 (r=2, c=0): Genre / System Up (same key as SUS4 in Normal mode)
-            if (risky_mode && r == 2 && c == 0) {
-                if (current_system < 5) {
-                    current_system++;
-                    prev_chord_index   = 0;
-                    last_chord_index   = 1;
-                    risky_chord_played = false;
-                }
-                update_next_chords();
-                update_next_chord_leds();
-                return false;
-            }
-            // RISKY + END (r=4, c=1): Toggle Style (48..59) vs Common (36..47) keyswitch bank
-            if (risky_mode && r == 4 && c == 1) {
+            // RISKY + STOP (r=4, c=2): Toggle Style (48..59) vs Common (36..47) keyswitch bank
+            if (risky_mode && r == 4 && c == 2) {
                 stop_all_ujam_keys();
                 ujam_common_bank = !ujam_common_bank;
                 update_next_chord_leds();
+                return false;
+            }
+            // Columns c=0 & c=1 while holding RISKY match Normal mode 100%:
+            if (risky_mode && c == 0) {
+                if (r == 1) {  // GEN - (same as SUS2)
+                    if (current_system > 0) {
+                        current_system--;
+                        prev_chord_index   = 0;
+                        last_chord_index   = 1;
+                        risky_chord_played = false;
+                    }
+                    update_next_chords();
+                    update_next_chord_leds();
+                    return false;
+                } else if (r == 2) {  // GEN + (same as SUS4)
+                    if (current_system < 5) {
+                        current_system++;
+                        prev_chord_index   = 0;
+                        last_chord_index   = 1;
+                        risky_chord_played = false;
+                    }
+                    update_next_chords();
+                    update_next_chord_leds();
+                    return false;
+                } else if (r == 3) {  // EXT + (same as OCT+)
+                    extra_octaves = (extra_octaves + 1 > 3) ? 3 : extra_octaves + 1;
+                    update_next_chord_leds();
+                    return false;
+                } else if (r == 4) {  // EXT - (same as OCT-)
+                    extra_octaves = (extra_octaves - 1 < 0) ? 0 : extra_octaves - 1;
+                    update_next_chord_leds();
+                    return false;
+                }
+            }
+            if (risky_mode && c == 1 && r >= 2 && r <= 4) {
+                // 9th / 11th / 13th chord extension toggles (same keys as 3 / 5 / 7 in Normal mode)
+                uint8_t ext_idx = r - 2;  // 0=9th, 1=11th, 2=13th
+                ext_toggle_states[ext_idx] = !ext_toggle_states[ext_idx];
+                midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_EXT_9TH + ext_idx, ext_toggle_states[ext_idx] ? 127 : 0);
+                update_next_chord_leds();
+                if (chord_button_held) {
+                    play_current_chord_variation(record);
+                }
                 return false;
             }
             uint8_t base_note = UJAM_STYLE_NOTES[r][c];
