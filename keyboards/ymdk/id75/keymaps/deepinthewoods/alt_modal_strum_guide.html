@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ID75 Alt Play, Modal Grid &amp; Strum Harp 4×6 Thermal Label</title>
+<style>
+  @page {
+    size: 4in 6in;
+    margin: 0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #fff;
+    color: #000;
+    padding: 8px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .toolbar {
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    border: 1.5px solid #000;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .toolbar button {
+    background: #fff;
+    color: #000;
+    border: 2px solid #000;
+    padding: 4px 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .sheet {
+    width: 101.6mm;
+    height: 152.4mm;
+    padding: 2.5mm 2mm;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 5mm;
+    overflow: hidden;
+  }
+
+  .top-strips {
+    width: 97.6mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 3mm;
+  }
+
+  .strip-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.2mm;
+  }
+
+  .strip-label {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 8.5pt;
+    font-weight: 400;
+    letter-spacing: 0.2px;
+  }
+
+  /* Exact 1u square 1x5 col-14 strips */
+  .grid-1 {
+    width: 19.05mm;
+    height: 95.25mm;
+    display: grid;
+    grid-template-columns: 19.05mm;
+    grid-template-rows: repeat(5, 19.05mm);
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+  }
+
+  /* Modal row legend (5 rows aligned to 19.05mm pitch) */
+  .modal-rows {
+    width: 50mm;
+    height: 95.25mm;
+    display: grid;
+    grid-template-rows: repeat(5, 19.05mm);
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+  }
+
+  .modal-rows div {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    padding: 1mm 2mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.15;
+  }
+
+  .modal-rows .u {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 8.5pt;
+    font-weight: 400;
+  }
+
+  .modal-rows .m {
+    font-size: 11pt;
+    font-weight: 900;
+  }
+
+  .k {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    background: #fff;
+    color: #000;
+    padding: 0.6mm 0.25mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    line-height: 1.05;
+    gap: 0.6mm;
+    overflow: hidden;
+  }
+
+  .k .u {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 7.5pt;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .k .m {
+    font-size: 10.5pt;
+    font-weight: 900;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
+  }
+
+  /* Bottom compact reference for Alt Layouts + Strum Harp */
+  .ref-table {
+    width: 97.6mm;
+    font-size: 8.8pt;
+    font-weight: 900;
+    line-height: 1.15;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+  }
+
+  .ref-table span {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    padding: 1.3mm 1.6mm;
+    white-space: nowrap;
+  }
+
+  .ref-table .full {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+
+  @media print {
+    body { padding: 0; }
+    .toolbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span><strong>4×6 in Thermal Label (Alt Play, Modal Grid &amp; Strum Harp)</strong> — Print at <strong>100% scale</strong></span>
+  <button onclick="window.print()">Print</button>
+</div>
+
+<div class="sheet">
+  <div class="top-strips">
+    <!-- ALT PLAY Col 14 strip -->
+    <div class="strip-block">
+      <div class="strip-label">ALT PLAY</div>
+      <div class="grid-1">
+        <div class="k"><div class="u">MODE</div><div class="m">LAY</div></div>
+        <div class="k"><div class="m">OCT+</div></div>
+        <div class="k"><div class="m">OCT−</div></div>
+        <div class="k"><div class="m">KEY+</div></div>
+        <div class="k"><div class="m">KEY−</div></div>
+      </div>
+    </div>
+
+    <!-- MODAL GRID 5 rows legend -->
+    <div class="strip-block">
+      <div class="strip-label">MODAL ROWS (Triad | 7th)</div>
+      <div class="modal-rows">
+        <div><span class="u">Gold • Brightest</span><span class="m">R0 LYDIAN</span></div>
+        <div><span class="u">Ice Blue</span><span class="m">R1 MAJOR</span></div>
+        <div><span class="u">Teal</span><span class="m">R2 MIXOLYDIAN</span></div>
+        <div><span class="u">Purple</span><span class="m">R3 DORIAN</span></div>
+        <div><span class="u">Magenta • Darkest</span><span class="m">R4 MINOR</span></div>
+      </div>
+    </div>
+
+    <!-- MODAL GRID Col 14 strip -->
+    <div class="strip-block">
+      <div class="strip-label">MODAL</div>
+      <div class="grid-1">
+        <div class="k"><div class="m">KEY+</div></div>
+        <div class="k"><div class="m">KEY−</div></div>
+        <div class="k"><div class="m">OCT+</div></div>
+        <div class="k"><div class="m">OCT−</div></div>
+        <div class="k"><div class="m">ADD9</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact Bottom Reference: ALT Layouts + STRUM HARP -->
+  <div class="ref-table">
+    <span class="full">ALT: Cyan In-Key • Amber Split • Purple Harmonic</span>
+    <span>STRUM R0 Sparkle</span>
+    <span>STRUM R2 Close</span>
+    <span>STRUM R1 Open</span>
+    <span>STRUM R3 Power</span>
+    <span class="full">STRUM R4: 1–7 Chord • 8 AUTO • 14–15 OCT−/+</span>
+  </div>
+</div>
+
+</body>
+</html>

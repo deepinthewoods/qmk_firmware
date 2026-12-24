@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ID75 Melodic Sequencer 4×6 Thermal Label (1:1 Square Keys)</title>
+<style>
+  @page {
+    size: 6in 4in;
+    margin: 0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #fff;
+    color: #000;
+    padding: 8px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .toolbar {
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    border: 1.5px solid #000;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .toolbar button {
+    background: #fff;
+    color: #000;
+    border: 2px solid #000;
+    padding: 4px 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* Exact 6x4 in landscape sheet: 152.4mm x 101.6mm, no outer border */
+  .sheet {
+    width: 152.4mm;
+    height: 101.6mm;
+    padding: 0.6mm 2mm;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .top-row {
+    display: flex;
+    align-items: center;
+    gap: 1.5mm;
+  }
+
+  .row-labels {
+    width: 13mm;
+    height: 95.25mm;
+    display: grid;
+    grid-template-rows: repeat(5, 19.05mm);
+  }
+
+  .row-labels span {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 1mm;
+    font-size: 9pt;
+    font-weight: 900;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
+  }
+
+  /* Exact 1u square 7x5 P-lock grid (133.35mm x 95.25mm) */
+  .grid-7 {
+    width: 133.35mm;
+    height: 95.25mm;
+    display: grid;
+    grid-template-columns: repeat(7, 19.05mm);
+    grid-template-rows: repeat(5, 19.05mm);
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+  }
+
+  .k {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    background: #fff;
+    color: #000;
+    padding: 0.6mm 0.25mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    line-height: 1;
+    overflow: hidden;
+  }
+
+  .k .m {
+    font-size: 11.5pt;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+    white-space: nowrap;
+  }
+
+  .k.anchor .m {
+    border: 1.5px solid #000;
+    padding: 0.4mm 0.85mm;
+  }
+
+  /* Compact bottom-left 8 utility keys strip (row 4, cols 0..7) */
+  .util-strip {
+    width: 147.85mm;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+    font-size: 7.5pt;
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  .util-strip span {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    padding: 0.8mm 0.4mm;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  @media print {
+    body { padding: 0; }
+    .toolbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span><strong>4×6 in Landscape Thermal Label (Melodic Sequencer 7×5 + Bottom 8 Keys)</strong> — Print at <strong>100% scale</strong></span>
+  <button onclick="window.print()">Print</button>
+</div>
+
+<div class="sheet">
+  <div class="top-row">
+    <div class="row-labels">
+      <span>DEG</span>
+      <span>OCT</span>
+      <span>GATE</span>
+      <span>VEL</span>
+      <span>PROB</span>
+    </div>
+
+    <div class="grid-7">
+      <!-- Row 0: Scale Degree 1..7 -->
+      <div class="k anchor"><div class="m">1</div></div>
+      <div class="k"><div class="m">2</div></div>
+      <div class="k"><div class="m">3</div></div>
+      <div class="k"><div class="m">4</div></div>
+      <div class="k"><div class="m">5</div></div>
+      <div class="k"><div class="m">6</div></div>
+      <div class="k"><div class="m">7</div></div>
+
+      <!-- Row 1: Octave Offset -->
+      <div class="k"><div class="m">−3</div></div>
+      <div class="k"><div class="m">−2</div></div>
+      <div class="k"><div class="m">−1</div></div>
+      <div class="k anchor"><div class="m">0</div></div>
+      <div class="k"><div class="m">+1</div></div>
+      <div class="k"><div class="m">+2</div></div>
+      <div class="k"><div class="m">+3</div></div>
+
+      <!-- Row 2: Gate Length / Tie -->
+      <div class="k"><div class="m">25%</div></div>
+      <div class="k"><div class="m">50%</div></div>
+      <div class="k anchor"><div class="m">75%</div></div>
+      <div class="k"><div class="m">95%</div></div>
+      <div class="k anchor"><div class="m">TIE</div></div>
+      <div class="k"><div class="m">2×</div></div>
+      <div class="k"><div class="m">3×</div></div>
+
+      <!-- Row 3: Velocity -->
+      <div class="k"><div class="m">25</div></div>
+      <div class="k"><div class="m">45</div></div>
+      <div class="k"><div class="m">70</div></div>
+      <div class="k"><div class="m">95</div></div>
+      <div class="k anchor"><div class="m">110</div></div>
+      <div class="k"><div class="m">120</div></div>
+      <div class="k"><div class="m">127</div></div>
+
+      <!-- Row 4: Probability -->
+      <div class="k"><div class="m">15%</div></div>
+      <div class="k"><div class="m">30%</div></div>
+      <div class="k"><div class="m">50%</div></div>
+      <div class="k"><div class="m">65%</div></div>
+      <div class="k"><div class="m">80%</div></div>
+      <div class="k"><div class="m">90%</div></div>
+      <div class="k anchor"><div class="m">100%</div></div>
+    </div>
+  </div>
+
+  <!-- Bottom Row Cols 0..7 utility keys -->
+  <div class="util-strip">
+    <span>1 PLAY</span>
+    <span>2 CLEAR</span>
+    <span>3 RAND</span>
+    <span>4 OCT −</span>
+    <span>5 OCT +</span>
+    <span>6 LEN</span>
+    <span>7 BPM −</span>
+    <span>8 BPM +</span>
+  </div>
+</div>
+
+</body>
+</html>
