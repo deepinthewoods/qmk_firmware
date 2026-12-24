@@ -39,17 +39,17 @@
     cursor: pointer;
   }
 
-  /* Exact 4x6 in thermal sheet (101.6mm x 152.4mm) */
+  /* Exact 4x6 in thermal sheet (101.6mm x 152.4mm), no outer border */
   .sheet {
     width: 101.6mm;
     height: 152.4mm;
-    border: 1px dashed #000;
-    padding: 3.5mm 2mm;
+    padding: 2mm;
     background: #fff;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: center;
+    gap: 12mm;
   }
 
   /* Single combined 3x5 grid — exact 1u Cherry MX square pitch: 19.05mm x 19.05mm */
@@ -133,7 +133,7 @@
   .color-grid span {
     border-right: 1px dashed #000;
     border-bottom: 1px dashed #000;
-    padding: 1.4mm 1.6mm;
+    padding: 1.1mm 1.6mm;
     white-space: nowrap;
     text-align: center;
   }
@@ -141,7 +141,6 @@
   @media print {
     body { padding: 0; }
     .toolbar { display: none; }
-    .sheet { border: none; }
   }
 </style>
 </head>
