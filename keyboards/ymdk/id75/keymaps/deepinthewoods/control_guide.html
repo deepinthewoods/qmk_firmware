@@ -69,7 +69,7 @@
     border-bottom: 1px dashed #000;
     background: #fff;
     color: #000;
-    padding: 0.55mm 0.35mm;
+    padding: 0.5mm 0.25mm;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -83,55 +83,39 @@
     justify-content: center;
   }
 
-  /* UJAM top label: thin font, bigger & consistent across all 3 columns */
+  /* All 3x5 grid text unified at 11pt: thin UJAM top, thick Normal middle, thick boxed RISKY bottom */
   .k .u {
     font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    font-size: 9.5pt;
+    font-size: 11pt;
     font-weight: 400;
-    letter-spacing: -0.2px;
+    letter-spacing: -0.3px;
     white-space: nowrap;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
 
-  /* Normal primary label: thick & maximized */
   .k .m {
-    font-size: 12pt;
+    font-size: 11pt;
     font-weight: 900;
     letter-spacing: -0.5px;
     white-space: nowrap;
   }
 
-  .k.num .m {
-    font-size: 14.5pt;
-    letter-spacing: 0;
-  }
-
-  /* Solid square outline for RISKY-hold secondary functions: thick & maximized */
   .k .s {
-    font-size: 9pt;
+    font-size: 11pt;
     font-weight: 900;
-    letter-spacing: -0.4px;
-    padding: 0.35mm 0.85mm;
-    border: 1.6px solid #000;
+    letter-spacing: -0.6px;
+    padding: 0.25mm 0.5mm;
+    border: 1.5px solid #000;
     background: #fff;
     color: #000;
     white-space: nowrap;
   }
 
-  .k.num .s {
-    font-size: 10pt;
-    padding: 0.25mm 1.5mm;
-  }
-
-  /* RISKY key: thick solid square outline */
   .k.risky-key .m {
-    font-size: 10.8pt;
+    font-size: 11pt;
     font-weight: 900;
-    letter-spacing: -0.3px;
-    border: 2px solid #000;
-    padding: 1.6mm 1mm;
+    letter-spacing: -0.4px;
+    border: 1.8px solid #000;
+    padding: 1.2mm 0.7mm;
   }
 
   /* Bottom 3x6 color guide (Color | Genre | Scale): thick & maximized */
