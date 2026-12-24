@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID75 Thermal Label</title>
+<title>ID75 Thermal Labels</title>
 <style>
   @page {
     margin: 2mm;
@@ -21,13 +21,14 @@
   }
 
   .toolbar {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
     padding: 6px 10px;
     border: 1.5px solid #000;
     display: inline-flex;
     align-items: center;
     gap: 10px;
     font-size: 12px;
+    flex-wrap: wrap;
   }
   .toolbar button {
     background: #fff;
@@ -43,18 +44,19 @@
     font-size: 12px;
   }
 
-  .label {
-    width: 100mm;
-    border: 2px solid #000;
-    padding: 3mm;
-    background: #fff;
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8mm;
   }
 
-  .panels {
-    display: grid;
-    grid-template-columns: 1fr 1.25fr;
-    gap: 3mm;
-    align-items: start;
+  .label {
+    width: 62mm;
+    border: 2px solid #000;
+    padding: 2.5mm;
+    background: #fff;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
 
   .panel-title {
@@ -83,7 +85,7 @@
     border: 1.5px solid #000;
     background: #fff;
     color: #000;
-    padding: 1.2mm 1mm;
+    padding: 1.2mm 0.8mm;
     min-height: 9.8mm;
     display: flex;
     flex-direction: column;
@@ -98,12 +100,16 @@
     font-weight: 900;
   }
 
-  /* Square outline for RISKY-hold secondary functions (no inverted fill) */
+  .grid-3 .k .m {
+    font-size: 8pt;
+  }
+
+  /* Square outline for RISKY-hold secondary functions */
   .k .s {
     font-size: 6.5pt;
     font-weight: 800;
     margin-top: 0.9mm;
-    padding: 0.3mm 1.3mm;
+    padding: 0.3mm 1.2mm;
     border: 1.5px solid #000;
     background: #fff;
     color: #000;
@@ -115,22 +121,22 @@
   }
   .k.risky-key .m {
     border: 1.5px solid #000;
-    padding: 0.8mm 1.5mm;
+    padding: 0.7mm 1.3mm;
   }
 
   .genre-grid {
-    margin-top: 2.2mm;
-    padding-top: 1.5mm;
+    margin-top: 2mm;
+    padding-top: 1.4mm;
     border-top: 2px solid #000;
     font-size: 7.5pt;
     font-weight: 800;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.8mm 3mm;
+    gap: 0.8mm 2mm;
   }
 
-  .strip.sub {
-    margin-top: 1.4mm;
+  .strip {
+    margin-top: 1.5mm;
     padding-top: 1mm;
     border-top: 1px solid #000;
     font-size: 7pt;
@@ -148,10 +154,13 @@
     font-weight: 800;
   }
 
+  .hidden { display: none !important; }
+
   @media print {
     body { padding: 0; }
     .toolbar { display: none; }
-    .label { border: none; padding: 1mm; }
+    .label { border: none; padding: 1mm; page-break-after: always; break-after: page; }
+    .label:last-child { page-break-after: auto; break-after: auto; }
   }
 </style>
 </head>
@@ -159,79 +168,98 @@
 
 <div class="toolbar">
   <label>Width:
-    <select id="wSel" onchange="document.getElementById('lbl').style.width = this.value">
+    <select id="wSel" onchange="document.querySelectorAll('.label').forEach(el => el.style.width = this.value)">
+      <option value="50mm">50 mm (2 in)</option>
       <option value="58mm">58 mm (2.25 in)</option>
-      <option value="62mm">62 mm (Brother)</option>
+      <option value="62mm" selected>62 mm (Brother)</option>
       <option value="80mm">80 mm (3 in)</option>
-      <option value="100mm" selected>100 mm (4 in)</option>
+      <option value="100mm">100 mm (4 in)</option>
+    </select>
+  </label>
+  <label>Print:
+    <select id="secSel" onchange="filterSections(this.value)">
+      <option value="all" selected>All Labels</option>
+      <option value="normal">Normal Only</option>
+      <option value="ujam">UJAM Only</option>
     </select>
   </label>
   <button onclick="window.print()">Print</button>
 </div>
 
-<div class="label" id="lbl">
-  <div class="panels">
-    <!-- NORMAL: Rightmost 2 columns, RISKY at top-right (y=0 top -> y=4 bottom) -->
-    <div>
-      <div class="panel-title">Normal (Right 2)</div>
-      <div class="grid-2">
-        <div class="k"><div class="m">KEY +</div></div>
-        <div class="k risky-key"><div class="m">RISKY</div></div>
+<div class="stack">
+  <!-- SECTION 1: NORMAL MODE RIGHT 2 COLUMNS (RISKY at top-right) -->
+  <div class="label" data-sec="normal">
+    <div class="panel-title">ID75 — Normal (Right 2)</div>
+    <div class="grid-2">
+      <div class="k"><div class="m">KEY +</div></div>
+      <div class="k risky-key"><div class="m">RISKY</div></div>
 
-        <div class="k"><div class="m">KEY −</div></div>
-        <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
+      <div class="k"><div class="m">KEY −</div></div>
+      <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
 
-        <div class="k"><div class="m">3rd</div></div>
-        <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
+      <div class="k"><div class="m">3rd</div></div>
+      <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
 
-        <div class="k"><div class="m">5th</div></div>
-        <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
+      <div class="k"><div class="m">5th</div></div>
+      <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
 
-        <div class="k"><div class="m">7th</div></div>
-        <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
-      </div>
+      <div class="k"><div class="m">7th</div></div>
+      <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
     </div>
 
-    <!-- UJAM: Rightmost 3 columns, RISKY at top-right (y=0 top -> y=4 bottom) -->
-    <div>
-      <div class="panel-title">UJAM (Right 3)</div>
-      <div class="grid-3">
-        <div class="k"><div class="m">RND1</div><div class="s">+4 CC</div></div>
-        <div class="k"><div class="m">RND0</div><div class="s">GEN +</div></div>
-        <div class="k risky-key"><div class="m">RISKY</div></div>
-
-        <div class="k"><div class="m">D1</div></div>
-        <div class="k"><div class="m">C#1</div><div class="s">GEN −</div></div>
-        <div class="k"><div class="m">C1</div></div>
-
-        <div class="k"><div class="m">F1</div></div>
-        <div class="k"><div class="m">E1</div></div>
-        <div class="k"><div class="m">D#1</div></div>
-
-        <div class="k"><div class="m">G#1</div></div>
-        <div class="k"><div class="m">G1</div></div>
-        <div class="k"><div class="m">F#1</div></div>
-
-        <div class="k"><div class="m">B2</div></div>
-        <div class="k"><div class="m">A#1</div></div>
-        <div class="k"><div class="m">A2</div></div>
-      </div>
+    <div class="genre-grid">
+      <span>0 Red Mugglin</span>
+      <span>3 Green Jazz</span>
+      <span>1 Orange Pop</span>
+      <span>4 Cyan Classical</span>
+      <span>2 Yellow Rock</span>
+      <span>5 Blue All</span>
+    </div>
+    <div class="strip">
+      <span><span class="box-icon">BOX</span> = hold RISKY</span>
+      <span>Drums: 8×4 • 1–8</span>
     </div>
   </div>
 
-  <div class="genre-grid">
-    <span>0 Red — Mugglin</span>
-    <span>3 Green — Jazz</span>
-    <span>1 Orange — Pop</span>
-    <span>4 Cyan — Classical</span>
-    <span>2 Yellow — Rock</span>
-    <span>5 Blue — All Chords</span>
-  </div>
-  <div class="strip sub">
-    <span><span class="box-icon">BOX</span> = hold RISKY</span>
-    <span>Drums: 8×4 steps • 1–8 pads</span>
+  <!-- SECTION 2: UJAM MODE RIGHT 3 COLUMNS (Standalone card, RISKY at top-right) -->
+  <div class="label" data-sec="ujam">
+    <div class="panel-title">UJAM — Style Phrases (Right 3)</div>
+    <div class="grid-3">
+      <div class="k"><div class="m">RND 1</div><div class="s">+4 CC</div></div>
+      <div class="k"><div class="m">RND 0</div><div class="s">GEN +</div></div>
+      <div class="k risky-key"><div class="m">RISKY</div></div>
+
+      <div class="k"><div class="m">PHR 2</div></div>
+      <div class="k"><div class="m">ADD 1</div><div class="s">GEN −</div></div>
+      <div class="k"><div class="m">PHR 1</div></div>
+
+      <div class="k"><div class="m">PHR 4</div></div>
+      <div class="k"><div class="m">PHR 3</div></div>
+      <div class="k"><div class="m">ADD 2</div></div>
+
+      <div class="k"><div class="m">ADD 4</div></div>
+      <div class="k"><div class="m">PHR 5</div></div>
+      <div class="k"><div class="m">ADD 3</div></div>
+
+      <div class="k"><div class="m">STOP</div></div>
+      <div class="k"><div class="m">END</div></div>
+      <div class="k"><div class="m">PHR 6</div></div>
+    </div>
+    <div class="strip">
+      <span>STRIIIINGS / BRAAASS / VB / VG</span>
+      <span><span class="box-icon">BOX</span> = RISKY</span>
+    </div>
   </div>
 </div>
+
+<script>
+function filterSections(val) {
+  document.querySelectorAll('.label').forEach(el => {
+    const show = (val === 'all' || el.dataset.sec === val);
+    el.classList.toggle('hidden', !show);
+  });
+}
+</script>
 
 </body>
 </html>
