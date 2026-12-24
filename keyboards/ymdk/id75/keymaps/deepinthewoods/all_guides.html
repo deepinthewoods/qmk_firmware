@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ID75 All Thermal Labels — Live Side-by-Side Comparison</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+    background: #f2f3f5;
+    color: #111;
+    padding: 18px 22px 32px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #222;
+  }
+
+  header h1 {
+    font-size: 18px;
+    font-weight: 800;
+  }
+
+  header p {
+    font-size: 12.5px;
+    color: #444;
+    margin-top: 2px;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .controls button {
+    background: #fff;
+    color: #111;
+    border: 1.5px solid #222;
+    padding: 5px 12px;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+
+  .controls button.active {
+    background: #111;
+    color: #fff;
+  }
+
+  .gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+  }
+
+  .card {
+    background: #fff;
+    border: 1.5px solid #ccc;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  }
+
+  .card-head {
+    background: #1a1a1a;
+    color: #fff;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .card-links {
+    display: flex;
+    gap: 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .card-links a {
+    color: #9ad8ff;
+    text-decoration: none;
+  }
+
+  .card-links a:hover {
+    text-decoration: underline;
+  }
+
+  .frame-wrap {
+    background: #fff;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Portrait 4x6 in (384px x 576px at 96dpi) + small buffer for child toolbar */
+  .frame-wrap.portrait {
+    width: calc(412px * var(--zoom, 0.85));
+    height: calc(648px * var(--zoom, 0.85));
+  }
+
+  .frame-wrap.portrait iframe {
+    width: 412px;
+    height: 648px;
+    border: 0;
+    transform: scale(var(--zoom, 0.85));
+    transform-origin: top left;
+  }
+
+  /* Landscape 6x4 in (576px x 384px at 96dpi) + small buffer for child toolbar */
+  .frame-wrap.landscape {
+    width: calc(604px * var(--zoom, 0.85));
+    height: calc(456px * var(--zoom, 0.85));
+  }
+
+  .frame-wrap.landscape iframe {
+    width: 604px;
+    height: 456px;
+    border: 0;
+    transform: scale(var(--zoom, 0.85));
+    transform-origin: top left;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>ID75 Thermal Labels — Live Comparison</h1>
+    <p>Each card embeds its original source HTML directly via <code>&lt;iframe&gt;</code> — zero duplication, always in sync.</p>
+  </div>
+  <div class="controls">
+    <span>Zoom:</span>
+    <button onclick="setZoom(0.70, this)">70%</button>
+    <button class="active" onclick="setZoom(0.85, this)">85%</button>
+    <button onclick="setZoom(1.00, this)">100% (1:1)</button>
+  </div>
+</header>
+
+<div class="gallery">
+  <div class="card">
+    <div class="card-head">
+      <span>1. Normal + UJAM + Color Key (4×6)</span>
+      <span class="card-links">
+        <a href="control_guide.html" target="_blank">HTML</a>
+        <a href="control_guide.pdf" target="_blank">PDF</a>
+      </span>
+    </div>
+    <div class="frame-wrap portrait">
+      <iframe src="control_guide.html" title="Normal and UJAM Control Guide"></iframe>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span>2. Drum Sequencer 7×5 (6×4 Landscape)</span>
+      <span class="card-links">
+        <a href="drum_guide.html" target="_blank">HTML</a>
+        <a href="drum_guide.pdf" target="_blank">PDF</a>
+      </span>
+    </div>
+    <div class="frame-wrap landscape">
+      <iframe src="drum_guide.html" title="Drum Sequencer Guide"></iframe>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span>3. Clip Launcher 3×5 (4×6)</span>
+      <span class="card-links">
+        <a href="clip_guide.html" target="_blank">HTML</a>
+        <a href="clip_guide.pdf" target="_blank">PDF</a>
+      </span>
+    </div>
+    <div class="frame-wrap portrait">
+      <iframe src="clip_guide.html" title="Clip Launcher Guide"></iframe>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span>4. Omnichord 3×5 + CoF (4×6)</span>
+      <span class="card-links">
+        <a href="omnichord_guide.html" target="_blank">HTML</a>
+        <a href="omnichord_guide.pdf" target="_blank">PDF</a>
+      </span>
+    </div>
+    <div class="frame-wrap portrait">
+      <iframe src="omnichord_guide.html" title="Omnichord Guide"></iframe>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span>5. 5× RISKY Mode Picker (6×4 Landscape)</span>
+      <span class="card-links">
+        <a href="modes_guide.html" target="_blank">HTML</a>
+        <a href="modes_guide.pdf" target="_blank">PDF</a>
+      </span>
+    </div>
+    <div class="frame-wrap landscape">
+      <iframe src="modes_guide.html" title="Mode Picker Guide"></iframe>
+    </div>
+  </div>
+</div>
+
+<script>
+  function setZoom(z, btn) {
+    document.documentElement.style.setProperty('--zoom', z);
+    document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+</script>
+</body>
+</html>
