@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID75 Right-15 Keycap Water-Slide Decals (1:1 Print Sheet — US Letter)</title>
+<title>ID75 Right-15 Keycap Water-Slide Decals — Bahnschrift DIN + Backlit Color (1:1 US Letter)</title>
 <style>
   @page {
     size: 8.5in 11in;
@@ -12,56 +12,83 @@
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
+  /* Deep high-contrast ink palette tuned for matte-clear backlit RGB keycaps */
+  :root {
+    --c-norm:  #141414; /* Jet charcoal — Normal primary */
+    --c-risky: #A8121E; /* Deep crimson — RISKY hold / REC / ARM / STOP */
+    --c-play:  #0C6936; /* Deep forest green — PLAY */
+    --c-clip:  #0C4A8A; /* Deep cobalt — Clip / Mixer / Scenes */
+    --c-ujam:  #5A1B88; /* Deep royal plum — UJAM */
+    --c-drum:  #9A4100; /* Deep burnt rust — Drum controls & rows */
+  }
+
   body {
-    font-family: "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
     background: #fff;
-    color: #000;
+    color: var(--c-norm);
     padding: 14px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
+  /* Optional monochrome mode */
+  body.bw-mode {
+    --c-norm:  #000000;
+    --c-risky: #000000;
+    --c-play:  #000000;
+    --c-clip:  #000000;
+    --c-ujam:  #000000;
+    --c-drum:  #000000;
+  }
+
+  /* Optional dark-cap preview / white-backed decal paper mode */
   body.dark-caps .sheet {
-    background: #111;
-    color: #fff;
+    background: #141414;
+    color: #f4f4f4;
+  }
+  body.dark-caps {
+    --c-norm:  #f4f4f4;
+    --c-risky: #ff5c68;
+    --c-play:  #4be388;
+    --c-clip:  #66b8ff;
+    --c-ujam:  #cf96ff;
+    --c-drum:  #ffb25c;
   }
   body.dark-caps .decal {
-    color: #fff;
     border-color: #444;
-  }
-  body.dark-caps .box {
-    border-color: #fff;
-    color: #fff;
-  }
-  body.dark-caps svg {
-    fill: #fff;
-    stroke: #fff;
+    background: transparent;
   }
   body.dark-caps .sec-title {
     color: #ccc;
     border-bottom-color: #444;
   }
+  body.dark-caps .copy-tag,
+  body.dark-caps .legend-bar {
+    color: #ccc;
+  }
 
   .toolbar {
     margin-bottom: 14px;
     padding: 8px 12px;
-    border: 1.5px solid #000;
+    border: 1.5px solid #222;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+    font-family: "Segoe UI", Arial, sans-serif;
     font-size: 12.5px;
     background: #f8f8f8;
-    color: #000;
+    color: #111;
   }
 
   .toolbar button {
     background: #fff;
-    color: #000;
-    border: 1.5px solid #000;
+    color: #111;
+    border: 1.5px solid #222;
     padding: 4px 10px;
     font-weight: 700;
     cursor: pointer;
+    border-radius: 3px;
   }
 
   .sheet {
@@ -70,18 +97,40 @@
     padding: 2mm;
     display: flex;
     flex-direction: column;
-    gap: 7mm;
+    gap: 6mm;
+  }
+
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4.5mm;
+    font-size: 7.4pt;
+    font-weight: 600;
+    color: #333;
+    padding-bottom: 1.5mm;
+    border-bottom: 0.75pt solid #ccc;
+  }
+  .swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.3mm;
+  }
+  .dot {
+    width: 2.8mm;
+    height: 2.8mm;
+    border-radius: 50%;
+    display: inline-block;
   }
 
   .sec-title {
-    font-size: 8.5pt;
-    font-weight: 800;
-    letter-spacing: 0.5px;
+    font-size: 8.2pt;
+    font-weight: 700;
+    letter-spacing: 0.45px;
     text-transform: uppercase;
     color: #444;
     border-bottom: 0.5pt solid #ccc;
     padding-bottom: 1mm;
-    margin-bottom: 2.5mm;
+    margin-bottom: 2.2mm;
   }
 
   .pair-row {
@@ -97,10 +146,19 @@
   }
 
   .copy-tag {
+    font-family: "Segoe UI", Arial, sans-serif;
     font-size: 7pt;
-    color: #777;
+    color: #666;
     margin-bottom: 1.2mm;
   }
+
+  /* Color utility classes */
+  .c-norm  { color: var(--c-norm)  !important; fill: var(--c-norm); }
+  .c-risky { color: var(--c-risky) !important; fill: var(--c-risky); }
+  .c-play  { color: var(--c-play)  !important; fill: var(--c-play); }
+  .c-clip  { color: var(--c-clip)  !important; fill: var(--c-clip); }
+  .c-ujam  { color: var(--c-ujam)  !important; fill: var(--c-ujam); }
+  .c-drum  { color: var(--c-drum)  !important; fill: var(--c-drum); }
 
   /* ===================================================================== */
   /* 1. TOP FACE DECALS: exact 12.5mm x 12.5mm (fits 1u Cherry/DSA/XDA)    */
@@ -109,11 +167,11 @@
     display: grid;
     grid-template-columns: repeat(3, 12.5mm);
     grid-template-rows: repeat(5, 12.5mm);
-    gap: 2.5mm;
+    gap: 2.4mm;
   }
 
   .decal {
-    border: 0.25pt dashed #bbb; /* faint trim guide outside actual ink */
+    border: 0.3pt dashed #bbb; /* faint trim guide outside actual ink */
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -130,51 +188,55 @@
   .decal.top {
     width: 12.5mm;
     height: 12.5mm;
-    padding: 1.1mm 0.6mm;
+    padding: 1.25mm 0.5mm;
   }
 
   .decal.top .main {
-    font-size: 9pt;
-    font-weight: 900;
-    letter-spacing: -0.35px;
+    font-size: 8.8pt;
+    font-weight: 600;
+    letter-spacing: 0.15px;
+    color: var(--c-norm);
     white-space: nowrap;
   }
 
   .decal.top .main.big {
-    font-size: 10.5pt;
+    font-size: 10.2pt;
+    font-weight: 600;
   }
 
   .decal.top .sub {
-    font-size: 6.2pt;
-    font-weight: 700;
-    letter-spacing: -0.2px;
+    font-size: 6.1pt;
+    font-weight: 600;
+    letter-spacing: 0.2px;
     white-space: nowrap;
   }
 
   .box {
-    border: 1pt solid #000;
-    padding: 0.35mm 0.7mm;
-    font-size: 6.4pt;
-    font-weight: 800;
-    letter-spacing: -0.2px;
+    border: 0.7pt solid var(--c-risky);
+    border-radius: 0.65mm;
+    color: var(--c-risky);
+    padding: 0.4mm 0.75mm;
+    font-size: 6.5pt;
+    font-weight: 600;
+    letter-spacing: 0.15px;
     line-height: 1;
     white-space: nowrap;
   }
 
   .decal.top.risky-cap {
     justify-content: center;
-    gap: 1mm;
+    gap: 1.1mm;
   }
 
   .decal.top.risky-cap .box {
     font-size: 7.4pt;
-    border-width: 1.2pt;
-    padding: 0.9mm 0.8mm;
+    border-width: 0.9pt;
+    padding: 0.75mm 0.85mm;
   }
 
   .decal.top.icon-cap {
     justify-content: center;
-    gap: 0.9mm;
+    gap: 0.95mm;
   }
 
   /* ===================================================================== */
@@ -184,64 +246,64 @@
     display: grid;
     grid-template-columns: repeat(3, 12.5mm);
     grid-template-rows: repeat(5, 5.2mm);
-    gap: 2.2mm 2.5mm;
+    gap: 2.1mm 2.4mm;
   }
 
   .decal.front {
     width: 12.5mm;
     height: 5.2mm;
-    padding: 0.4mm 0.5mm;
+    padding: 0.35mm 0.5mm;
     flex-direction: row;
     justify-content: center;
     align-items: center;
-    gap: 0.8mm;
+    gap: 0.75mm;
   }
 
   .decal.front .txt {
     font-size: 6.5pt;
-    font-weight: 800;
-    letter-spacing: -0.25px;
+    font-weight: 600;
+    letter-spacing: 0.15px;
     white-space: nowrap;
   }
 
   .decal.front .thin {
-    font-size: 5.6pt;
-    font-weight: 500;
-    letter-spacing: -0.2px;
+    font-size: 5.5pt;
+    font-weight: 400;
+    letter-spacing: 0.1px;
     white-space: nowrap;
   }
 
   /* ===================================================================== */
-  /* 3. SIDE FACE DECALS (UJAM + Drum Row Names): exact 11.5mm x 5.0mm     */
+  /* 3. SIDE FACE DECALS (UJAM + Drum Controls): exact 11.5mm x 5.0mm      */
   /* ===================================================================== */
   .grid-side {
     display: grid;
     grid-template-columns: repeat(3, 11.5mm);
     grid-template-rows: repeat(5, 5.0mm);
-    gap: 2.2mm 2.5mm;
+    gap: 2.1mm 2.4mm;
   }
 
   .decal.side {
     width: 11.5mm;
     height: 5.0mm;
-    padding: 0.35mm 0.4mm;
+    padding: 0.3mm 0.4mm;
     flex-direction: row;
     justify-content: center;
     align-items: center;
-    gap: 0.6mm;
+    gap: 0.65mm;
   }
 
   .decal.side .txt {
-    font-size: 5.9pt;
-    font-weight: 800;
-    letter-spacing: -0.3px;
+    font-size: 6.1pt;
+    font-weight: 600;
+    letter-spacing: 0.1px;
     white-space: nowrap;
   }
 
   .decal.side .thin {
-    font-size: 5.1pt;
-    font-weight: 500;
-    letter-spacing: -0.2px;
+    font-size: 5.3pt;
+    font-weight: 400;
+    letter-spacing: 0.05px;
     white-space: nowrap;
   }
 
@@ -250,7 +312,7 @@
     display: flex;
     gap: 6mm;
     align-items: center;
-    margin-top: 2mm;
+    margin-top: 1.5mm;
   }
 
   .grid-drum-rows {
@@ -260,15 +322,15 @@
   }
 
   svg.ic {
-    width: 3.2mm;
-    height: 3.2mm;
+    width: 3.1mm;
+    height: 3.1mm;
     display: inline-block;
     flex-shrink: 0;
   }
 
   svg.ic.lg {
-    width: 4.5mm;
-    height: 4.5mm;
+    width: 4.3mm;
+    height: 4.3mm;
   }
 
   @media print {
@@ -280,13 +342,23 @@
 <body>
 
 <div class="toolbar">
-  <span><strong>ID75 Right-15 Water-Slide Decals (1:1 Scale)</strong> — Right-side-up (RISKY = bottom-right). Print at <strong>100% / Actual Size</strong> on clear decal paper.</span>
+  <span><strong>ID75 Right-15 Water-Slide Decals (Bahnschrift DIN • 1:1 Scale)</strong> — Right-side-up (RISKY = bottom-right). Print at <strong>100% / Actual Size</strong> on clear decal paper.</span>
   <button onclick="document.body.classList.toggle('no-guides')">Toggle Cut Guides</button>
+  <button onclick="document.body.classList.toggle('bw-mode')">Color / B&amp;W</button>
   <button onclick="document.body.classList.toggle('dark-caps')">Light / Dark Caps</button>
   <button onclick="window.print()">Print</button>
 </div>
 
 <div class="sheet">
+
+  <div class="legend-bar">
+    <span class="swatch"><span class="dot" style="background:var(--c-norm)"></span>Normal</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-risky)"></span>RISKY Hold / REC / ARM / STOP</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-play)"></span>PLAY</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-clip)"></span>Clip / Mixer</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-ujam)"></span>UJAM</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-drum)"></span>Drum Mode</span>
+  </div>
 
   <!-- =================================================================== -->
   <!-- SET 1: TOP FACE DECALS (12.5mm x 12.5mm) — Primary + 1 Spare Set    -->
@@ -299,8 +371,8 @@
         <div class="grid-top" id="top-grid-src">
           <!-- Row 0 (TOP) -->
           <div class="decal top icon-cap">
-            <svg class="ic lg" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg>
-            <span class="sub">VOL</span>
+            <svg class="ic lg c-clip" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg>
+            <span class="sub c-clip">VOL</span>
           </div>
           <div class="decal top">
             <span class="main">KEY+</span>
@@ -313,8 +385,8 @@
 
           <!-- Row 1 -->
           <div class="decal top icon-cap">
-            <svg class="ic lg" viewBox="0 0 16 16"><polygon points="2,8 13,2 13,14"/></svg>
-            <span class="sub">DEV ◀</span>
+            <svg class="ic lg c-clip" viewBox="0 0 16 16"><polygon points="2,8 13,2 13,14"/></svg>
+            <span class="sub c-clip">DEV ◀</span>
           </div>
           <div class="decal top">
             <span class="main">KEY−</span>
@@ -327,8 +399,8 @@
 
           <!-- Row 2 -->
           <div class="decal top icon-cap">
-            <svg class="ic lg" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg>
-            <span class="sub">PLAY</span>
+            <svg class="ic lg c-play" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg>
+            <span class="sub c-play">PLAY</span>
           </div>
           <div class="decal top">
             <span class="main big">3</span>
@@ -341,8 +413,8 @@
 
           <!-- Row 3 -->
           <div class="decal top icon-cap">
-            <span class="main big">M</span>
-            <span class="sub">MUTE</span>
+            <span class="main big c-clip">M</span>
+            <span class="sub c-clip">MUTE</span>
           </div>
           <div class="decal top">
             <span class="main big">5</span>
@@ -355,8 +427,8 @@
 
           <!-- Row 4 (BOTTOM) -->
           <div class="decal top icon-cap">
-            <span class="main big">R</span>
-            <span class="sub">ARM</span>
+            <span class="main big c-risky">R</span>
+            <span class="sub c-risky">ARM</span>
           </div>
           <div class="decal top">
             <span class="main big">7</span>
@@ -364,7 +436,7 @@
           </div>
           <div class="decal top risky-cap">
             <span class="box">RISKY</span>
-            <span class="sub">5× MODE</span>
+            <span class="sub c-norm">5× MODE</span>
           </div>
         </div>
       </div>
@@ -381,29 +453,29 @@
         <div class="copy-tag">Copy A (Cols 12 • 13 • 14, Top Row → Bottom Row)</div>
         <div class="grid-front" id="front-grid-src">
           <!-- Row 0 -->
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg><span class="txt">VOL</span></div>
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="2,3 14,3 8,14"/></svg><span class="txt">PAN</span></div>
-          <div class="decal front"><span class="thin">S1</span><span class="txt">SNDA</span></div>
+          <div class="decal front"><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg><span class="txt c-clip">VOL</span></div>
+          <div class="decal front"><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="2,3 14,3 8,14"/></svg><span class="txt c-clip">PAN</span></div>
+          <div class="decal front"><span class="thin c-clip">S1</span><span class="txt c-clip">SNDA</span></div>
 
           <!-- Row 1 -->
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="2,8 13,2 13,14"/></svg><span class="txt">LEFT</span></div>
-          <div class="decal front"><span class="txt">RGHT</span><svg class="ic" viewBox="0 0 16 16"><polygon points="14,8 3,2 3,14"/></svg></div>
-          <div class="decal front"><span class="thin">S2</span><span class="txt">SNDB</span></div>
+          <div class="decal front"><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="2,8 13,2 13,14"/></svg><span class="txt c-clip">LEFT</span></div>
+          <div class="decal front"><span class="txt c-clip">RGHT</span><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="14,8 3,2 3,14"/></svg></div>
+          <div class="decal front"><span class="thin c-clip">S2</span><span class="txt c-clip">SNDB</span></div>
 
           <!-- Row 2 -->
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span class="txt">PLAY</span></div>
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><span class="txt">REC</span></div>
-          <div class="decal front"><span class="txt">SCN 3</span></div>
+          <div class="decal front"><svg class="ic c-play" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span class="txt c-play">PLAY</span></div>
+          <div class="decal front"><svg class="ic c-risky" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><span class="txt c-risky">REC</span></div>
+          <div class="decal front"><span class="txt c-clip">SCN 3</span></div>
 
           <!-- Row 3 -->
-          <div class="decal front"><span class="txt">MUTE</span></div>
-          <div class="decal front"><span class="txt">SOLO</span></div>
-          <div class="decal front"><span class="txt">SCN 4</span></div>
+          <div class="decal front"><span class="txt c-clip">MUTE</span></div>
+          <div class="decal front"><span class="txt c-clip">SOLO</span></div>
+          <div class="decal front"><span class="txt c-clip">SCN 4</span></div>
 
           <!-- Row 4 -->
-          <div class="decal front"><span class="txt">ARM</span></div>
-          <div class="decal front"><span class="txt">SEL/RST</span></div>
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg><span class="txt">STOP</span></div>
+          <div class="decal front"><span class="txt c-risky">ARM</span></div>
+          <div class="decal front"><span class="txt c-clip">SEL/RST</span></div>
+          <div class="decal front"><svg class="ic c-risky" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg><span class="txt c-risky">STOP</span></div>
         </div>
       </div>
     </div>
@@ -413,35 +485,35 @@
   <!-- SET 3: SIDE FACE DECALS (11.5mm x 5.0mm) — UJAM + Drum Controls     -->
   <!-- =================================================================== -->
   <div>
-    <div class="sec-title">Set 3 — Keycap SIDE Faces (11.5 × 5.0 mm) • UJAM &amp; Drum Far-Right Controls • 2 Copies</div>
+    <div class="sec-title">Set 3 — Keycap SIDE Faces (11.5 × 5.0 mm) • UJAM (Plum) &amp; Drum Far-Right Controls (Rust) • 2 Copies</div>
     <div class="pair-row" id="side-pair">
       <div class="copy-block">
         <div class="copy-tag">Copy A (Cols 12 • 13 • 14, Top Row → Bottom Row)</div>
         <div class="grid-side" id="side-grid-src">
           <!-- Row 0 -->
-          <div class="decal side"><span class="txt">PHR 1</span></div>
-          <div class="decal side"><span class="thin">P2</span><span class="txt">MAIN</span></div>
-          <div class="decal side"><span class="thin">A1</span><span class="txt">LYR 2</span></div>
+          <div class="decal side"><span class="txt c-ujam">PHR 1</span></div>
+          <div class="decal side"><span class="thin c-ujam">P2</span><span class="txt c-drum">MAIN</span></div>
+          <div class="decal side"><span class="thin c-ujam">A1</span><span class="txt c-drum">LYR 2</span></div>
 
           <!-- Row 1 -->
-          <div class="decal side"><span class="txt">PHR 3</span></div>
-          <div class="decal side"><span class="thin">P4</span><span class="txt">LYR 3</span></div>
-          <div class="decal side"><span class="thin">A2</span><span class="txt">LYR 4</span></div>
+          <div class="decal side"><span class="txt c-ujam">PHR 3</span></div>
+          <div class="decal side"><span class="thin c-ujam">P4</span><span class="txt c-drum">LYR 3</span></div>
+          <div class="decal side"><span class="thin c-ujam">A2</span><span class="txt c-drum">LYR 4</span></div>
 
           <!-- Row 2 -->
-          <div class="decal side"><span class="txt">PHR 5</span></div>
-          <div class="decal side"><span class="thin">P6</span><span class="txt">BAR−</span></div>
-          <div class="decal side"><span class="thin">A3</span><span class="txt">BAR+</span></div>
+          <div class="decal side"><span class="txt c-ujam">PHR 5</span></div>
+          <div class="decal side"><span class="thin c-ujam">P6</span><span class="txt c-drum">BAR−</span></div>
+          <div class="decal side"><span class="thin c-ujam">A3</span><span class="txt c-drum">BAR+</span></div>
 
           <!-- Row 3 -->
-          <div class="decal side"><span class="txt">RND 1</span></div>
-          <div class="decal side"><span class="thin">R0</span><span class="txt">CLP−</span></div>
-          <div class="decal side"><span class="thin">A4</span><span class="txt">CLP+</span></div>
+          <div class="decal side"><span class="txt c-ujam">RND 1</span></div>
+          <div class="decal side"><span class="thin c-ujam">R0</span><span class="txt c-drum">CLP−</span></div>
+          <div class="decal side"><span class="thin c-ujam">A4</span><span class="txt c-drum">CLP+</span></div>
 
           <!-- Row 4 -->
-          <div class="decal side"><span class="txt">STOP</span></div>
-          <div class="decal side"><span class="thin">END</span><span class="txt">BANK</span></div>
-          <div class="decal side"><span class="txt">RES</span></div>
+          <div class="decal side"><span class="txt c-risky">STOP</span></div>
+          <div class="decal side"><span class="thin c-ujam">END</span><span class="txt c-drum">BANK</span></div>
+          <div class="decal side"><span class="txt c-drum">RES</span></div>
         </div>
       </div>
     </div>
@@ -454,11 +526,11 @@
     <div class="sec-title">Set 4 — Drum Mode Row-Function Labels (11.5 × 5.0 mm, Col 14 Rows 0–4) • 2 Copies</div>
     <div class="drum-rows-wrap" id="drum-row-pair">
       <div class="grid-drum-rows" id="drum-rows-src">
-        <div class="decal side"><span class="txt">TIME</span></div>
-        <div class="decal side"><span class="txt">VEL</span></div>
-        <div class="decal side"><span class="txt">PROB</span></div>
-        <div class="decal side"><span class="txt">V.RND</span></div>
-        <div class="decal side"><span class="txt">VOL</span></div>
+        <div class="decal side"><span class="txt c-drum">TIME</span></div>
+        <div class="decal side"><span class="txt c-drum">VEL</span></div>
+        <div class="decal side"><span class="txt c-drum">PROB</span></div>
+        <div class="decal side"><span class="txt c-drum">V.RND</span></div>
+        <div class="decal side"><span class="txt c-drum">VOL</span></div>
       </div>
     </div>
   </div>
