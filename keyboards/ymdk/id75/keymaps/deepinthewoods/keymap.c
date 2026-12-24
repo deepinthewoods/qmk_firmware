@@ -63,9 +63,43 @@
 #define ABLETON_CC_STEPS_B4     114  // Ableton -> ID75: steps 28..31 bitmask
 
 // 12-bit pitch-class bitmasks for scale detection
-#define MAJOR_SCALE_MASK          0x0AB5U  // {0, 2, 4, 5, 7, 9, 11}
-#define NATURAL_MINOR_SCALE_MASK  0x05ADU  // {0, 2, 3, 5, 7, 8, 10}
-#define HARMONIC_MINOR_SCALE_MASK 0x09ADU  // {0, 2, 3, 5, 7, 8, 11}
+#define MAJOR_SCALE_MASK            0x0AB5U  // {0, 2, 4, 5, 7, 9, 11}
+#define NATURAL_MINOR_SCALE_MASK    0x05ADU  // {0, 2, 3, 5, 7, 8, 10}
+#define HARMONIC_MINOR_SCALE_MASK   0x09ADU  // {0, 2, 3, 5, 7, 8, 11}
+#define MELODIC_MINOR_SCALE_MASK    0x0AADU  // {0, 2, 3, 5, 7, 9, 11}
+#define MAJOR_PENTATONIC_SCALE_MASK 0x0295U  // {0, 2, 4, 7, 9}
+#define MINOR_BLUES_SCALE_MASK      0x04E9U  // {0, 3, 5, 6, 7, 10}
+
+// Parent scale families cycled via RISKY + (KEY+ & KEY- together).
+// Relative modes within each family are navigated via RISKY + KEY+ (MOD+) / KEY- (MOD-).
+#define NUM_SCALE_FAMILIES 5
+static const uint16_t SCALE_FAMILIES[NUM_SCALE_FAMILIES] = {
+    MAJOR_SCALE_MASK,            // 0 (Red):    Diatonic (Major / Dorian / Phrygian / Lydian / Mixolydian / Minor / Locrian)
+    HARMONIC_MINOR_SCALE_MASK,   // 1 (Orange): Harmonic Minor (+ relative modes e.g. Phrygian Dominant)
+    MELODIC_MINOR_SCALE_MASK,    // 2 (Yellow): Melodic Minor (+ relative modes e.g. Lydian Dominant, Altered)
+    MAJOR_PENTATONIC_SCALE_MASK, // 3 (Green):  Pentatonic (Major / Minor Pentatonic)
+    MINOR_BLUES_SCALE_MASK,      // 4 (Cyan):   Blues (Minor / Major Blues)
+};
+
+static inline uint16_t rotate_scale_mask_right(uint16_t mask, uint8_t shift) {
+    mask &= 0x0FFFU;
+    shift %= 12;
+    if (shift == 0) return mask;
+    return (uint16_t)(((mask >> shift) | (mask << (12 - shift))) & 0x0FFFU);
+}
+
+static int8_t get_scale_family_index(uint16_t mask) {
+    mask &= 0x0FFFU;
+    for (uint8_t f = 0; f < NUM_SCALE_FAMILIES; f++) {
+        uint16_t base = SCALE_FAMILIES[f];
+        for (uint8_t s = 0; s < 12; s++) {
+            if (rotate_scale_mask_right(base, s) == mask) {
+                return (int8_t)f;
+            }
+        }
+    }
+    return -1;
+}
 
 #define DRUM_SEQ_STEPS          32
 #define DRUM_SEQ_COLS           8
@@ -95,6 +129,11 @@ static bool          ujam_common_bank      = false;  // false = Style Phrases (4
 static bool          ujam_normal_override  = false;  // RISKY + PHR1 temporarily shows Normal right-hand controls until next RISKY press
 static bool          ujam_cc_toggles[2]    = {false, false};  // [0]=CC 80 (PHR3), [1]=CC 81 (PHR5)
 static uint8_t       ujam_held_notes[MATRIX_ROWS][3] = {{0}};
+static bool          key_up_mod_held       = false;
+static bool          key_down_mod_held     = false;
+static bool          key_mod_combo_fired   = false;
+static uint8_t       scale_combo_streak    = 0;
+static uint16_t      scale_combo_timer     = 0;
 
 // Fixed UJAM Style Phrases MIDI note table (Ableton C3=60 -> C2..B2 = 48..59)
 // Layout (x=2 left, x=1 middle, x=0 outer right under RISKY):
@@ -1169,18 +1208,24 @@ void update_next_chord_leds(void) {
             }
         }
 
-        set_xy_led(1, 0, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-        set_xy_led(1, 1, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
         if (risky_mode) {
+            // While holding RISKY, show current scale family color on KEY+ (1,0) & KEY- (1,1)
+            int8_t fam = get_scale_family_index(current_scale_mask);
+            if (fam >= 0) {
+                set_xy_led(1, 0, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);
+                set_xy_led(1, 1, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);
+            } else {
+                rgb_matrix_set_color(g_led_config.matrix_co[0][1], 180, 180, 180);
+                rgb_matrix_set_color(g_led_config.matrix_co[1][1], 180, 180, 180);
+            }
+
             // While holding RISKY, show 9th / 11th / 13th extension toggle states on 3rd / 5th / 7th LEDs
             rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
-
-            // Show UJAM custom CC 80 / CC 81 toggle states on PHR3 (y=2,x=2) & PHR5 (y=3,x=2)
-            rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
-            rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
         } else {
+            set_xy_led(1, 0, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 1, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
             set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
             set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
             set_xy_led(1, 4, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
@@ -1202,6 +1247,10 @@ void set_device_mode(device_mode_t new_mode) {
     sus4_active = false;
     sus2_button_held = false;
     sus4_button_held = false;
+    key_up_mod_held = false;
+    key_down_mod_held = false;
+    key_mod_combo_fired = false;
+    scale_combo_streak = 0;
 
     if (new_mode == MODE_NORMAL) {
         current_mode = MODE_NORMAL;
@@ -1245,6 +1294,70 @@ void setKeyLEDs_internal(int8_t keySignature, bool send_midi) {
 
 void setKeyLEDs(int8_t keySignature) {
     setKeyLEDs_internal(keySignature, true);
+}
+
+static void send_scale_to_ableton(void) {
+    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_SCALE_LO, (uint8_t)(current_scale_mask & 0x3FU));
+    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_SCALE_HI, (uint8_t)((current_scale_mask >> 6) & 0x3FU));
+}
+
+// Rotate root note to the next (+1) or previous (-1) degree of the current scale,
+// keeping the exact same set of absolute pitch classes (relative mode).
+static void shift_relative_mode(int8_t dir) {
+    uint16_t mask = current_scale_mask & 0x0FFFU;
+    uint8_t step = 0;
+    if (dir > 0) {
+        for (uint8_t d = 1; d < 12; d++) {
+            if (mask & (1U << d)) {
+                step = d;
+                break;
+            }
+        }
+    } else {
+        for (int8_t d = 11; d >= 1; d--) {
+            if (mask & (1U << d)) {
+                step = (uint8_t)d;
+                break;
+            }
+        }
+    }
+    if (step == 0) {
+        return;
+    }
+    current_scale_mask = rotate_scale_mask_right(mask, step);
+    scale_combo_streak = 0;
+    prev_chord_index   = 0;
+    last_chord_index   = 1;
+    risky_chord_played = false;
+    send_scale_to_ableton();
+    setKeyLEDs((int8_t)((key_signature + step) % 12));
+}
+
+// Cycle through parent scale families while keeping the current root note.
+// Hitting the combo 3 times in a row (within 650 ms between hits) jumps straight back to Major.
+static void cycle_scale_family(void) {
+    if (scale_combo_streak > 0 && timer_elapsed(scale_combo_timer) < 650) {
+        scale_combo_streak++;
+    } else {
+        scale_combo_streak = 1;
+    }
+    scale_combo_timer = timer_read();
+
+    if (scale_combo_streak >= 3) {
+        current_scale_mask = MAJOR_SCALE_MASK;
+        scale_combo_streak = 0;
+    } else {
+        int8_t fam = get_scale_family_index(current_scale_mask);
+        uint8_t next_fam = (fam < 0) ? 0 : (uint8_t)((fam + 1) % NUM_SCALE_FAMILIES);
+        current_scale_mask = SCALE_FAMILIES[next_fam];
+    }
+
+    prev_chord_index   = 0;
+    last_chord_index   = 1;
+    risky_chord_played = false;
+    send_scale_to_ableton();
+    update_next_chords();
+    update_next_chord_leds();
 }
 
 uint8_t midiR = 0;
@@ -2042,12 +2155,50 @@ case SUS4_ENABLE:
     return false;
         case KEY_CENTER_UP:
             if (record->event.pressed) {
-                setKeyLEDs((uint8_t)(key_signature+1));
+                if (risky_mode) {
+                    key_up_mod_held = true;
+                    if (key_down_mod_held) {
+                        key_mod_combo_fired = true;
+                        cycle_scale_family();
+                    }
+                } else {
+                    scale_combo_streak = 0;
+                    setKeyLEDs((uint8_t)(key_signature + 1));
+                }
+            } else {
+                if (key_up_mod_held) {
+                    key_up_mod_held = false;
+                    if (!key_mod_combo_fired) {
+                        shift_relative_mode(+1);
+                    }
+                    if (!key_down_mod_held) {
+                        key_mod_combo_fired = false;
+                    }
+                }
             }
             return false;
         case KEY_CENTER_DOWN:
             if (record->event.pressed) {
-                setKeyLEDs((uint8_t)(key_signature-1));
+                if (risky_mode) {
+                    key_down_mod_held = true;
+                    if (key_up_mod_held) {
+                        key_mod_combo_fired = true;
+                        cycle_scale_family();
+                    }
+                } else {
+                    scale_combo_streak = 0;
+                    setKeyLEDs((uint8_t)(key_signature - 1));
+                }
+            } else {
+                if (key_down_mod_held) {
+                    key_down_mod_held = false;
+                    if (!key_mod_combo_fired) {
+                        shift_relative_mode(-1);
+                    }
+                    if (!key_up_mod_held) {
+                        key_mod_combo_fired = false;
+                    }
+                }
             }
             return false;
         case OCTAVE_UP:
