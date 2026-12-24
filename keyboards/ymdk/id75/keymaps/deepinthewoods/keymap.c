@@ -86,6 +86,33 @@ static uint32_t      drum_steps_mask       = 0;
 static uint8_t       drum_selected_pad     = 0;
 static uint8_t       drum_loaded_pads_mask = 0xFF;
 static uint8_t       drum_playhead_step    = DRUM_PLAYHEAD_STOPPED;
+static bool          ujam_common_bank      = false;  // false = Style Phrases (48..59), true = Common Phrases (36..47)
+static uint8_t       ujam_held_notes[MATRIX_ROWS][3] = {{0}};
+
+// Fixed UJAM Style Phrases MIDI note table (Ableton C3=60 -> C2..B2 = 48..59)
+// Layout (x=2 left, x=1 middle, x=0 outer right under RISKY):
+//   y=1: PHR1(48) | PHR2(50) | ADD1(49)
+//   y=2: PHR3(52) | PHR4(53) | ADD2(51)
+//   y=3: PHR5(55) | PHR6(57) | ADD3(54)
+//   y=4: STOP(59) | END(58)  | ADD4(56)
+static const uint8_t UJAM_STYLE_NOTES[MATRIX_ROWS][3] = {
+    { 0,  0,  0},  // y=0: RISKY (x=0), RND0 (x=1), RND1 (x=2)
+    {49, 50, 48},  // y=1: x=0 ADD1(49), x=1 PHR2(50), x=2 PHR1(48)
+    {51, 53, 52},  // y=2: x=0 ADD2(51), x=1 PHR4(53), x=2 PHR3(52)
+    {54, 57, 55},  // y=3: x=0 ADD3(54), x=1 PHR6(57), x=2 PHR5(55)
+    {56, 58, 59},  // y=4: x=0 ADD4(56), x=1 END(58),  x=2 STOP(59)
+};
+
+static void stop_all_ujam_keys(void) {
+    for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
+        for (uint8_t c = 0; c < 3; c++) {
+            if (ujam_held_notes[r][c] != 0) {
+                midi_send_noteoff(&midi_device, 0, ujam_held_notes[r][c], 0);
+                ujam_held_notes[r][c] = 0;
+            }
+        }
+    }
+}
 
 typedef enum {
     CHORD_MAP_NONE   = 0,  // Exotic/pentatonic scales: scale LEDs only, single notes
@@ -983,31 +1010,30 @@ void update_next_chord_leds(void) {
     
     if (LOWER_OCTAVE_MODE) {
         // Special handling for LOWER_OCTAVE_MODE (UJAM mode)
-        // Turn off bottom row (y=0)
-        for (int x = 0; x < MATRIX_COLS; x++) {
+        // Turn off row y=0 (RISKY / RND0 / RND1)
+        for (int x = 0; x < 3; x++) {
             rgb_matrix_set_color(g_led_config.matrix_co[0][x], 0, 0, 0);
         }
-        
-        // Handle first 3 columns (x=0,1,2) for rows 1-4
+
+        // Color-code the 3x4 UJAM keyswitch block (y=1..4, x=0..2):
+        //   x=0 (under RISKY): ADD 1..4 -> Purple (120, 40, 180)
+        //   x=1..2, y=1..3:    PHR 1..6 -> Gray (Style bank) / Soft Cyan (Common bank)
+        //   x=2, y=4:          STOP     -> Red (200, 0, 0)
+        //   x=1, y=4:          END      -> Amber (200, 120, 0)
         for (int y = 1; y < MATRIX_ROWS; y++) {
-            for (int x = 0; x < 3; x++) {
-                uint16_t keycode = pgm_read_word(&keymaps[1][y][x]);  // Use layer 1
-                if (keycode >= MI_C1 && keycode <= MI_G4) {
-                    // Calculate note value
-                    int8_t note_value = (keycode - MI_C1) % 12;
-                    // Sharp notes: 1,3,6,8,10 (C#,D#,F#,G#,A#) - turn off
-                    // Natural notes: 0,2,4,5,7,9,11 (C,D,E,F,G,A,B) - gray
-                    if (note_value == 1 || note_value == 3 || note_value == 6 || 
-                        note_value == 8 || note_value == 10) {
-                        // Sharp notes - turn off
-                        rgb_matrix_set_color(g_led_config.matrix_co[y][x], 0, 0, 0);
-                    } else {
-                        // Natural notes - gray (128, 128, 128)
-                        rgb_matrix_set_color(g_led_config.matrix_co[y][x], 128, 128, 128);
-                    }
+            rgb_matrix_set_color(g_led_config.matrix_co[y][0], 120, 40, 180);  // ADD 1..4
+        }
+        for (int y = 1; y <= 3; y++) {
+            for (int x = 1; x <= 2; x++) {
+                if (ujam_common_bank) {
+                    rgb_matrix_set_color(g_led_config.matrix_co[y][x], 60, 150, 180);  // Common bank
+                } else {
+                    rgb_matrix_set_color(g_led_config.matrix_co[y][x], 128, 128, 128); // Style bank
                 }
             }
         }
+        rgb_matrix_set_color(g_led_config.matrix_co[4][2], 200, 0, 0);    // STOP
+        rgb_matrix_set_color(g_led_config.matrix_co[4][1], 200, 120, 0);  // END
         
         // Handle remaining columns (x=3+) normally (probability-shaded in Markov modes)
         for (int y = 0; y < MATRIX_ROWS; y++) {
@@ -1040,14 +1066,11 @@ void update_next_chord_leds(void) {
             }
         }
 
-        // When risky key is held in layout 1, show system color on system up/down keys
+        // When risky key is held in layout 1, show system color on genre up/down keys
         if (risky_mode) {
-            for (int y = 0; y < MATRIX_ROWS; y++) {
-                rgb_matrix_set_color(g_led_config.matrix_co[y][2], 0, 0, 0);
-            }
             uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
-            set_xy_led(1, 0, system_color);  // RANDOM_CC_0 position (system up)
-            set_xy_led(1, 1, system_color);  // MI_Cs1 position (system down)
+            set_xy_led(1, 0, system_color);  // RND 0 position (GEN +)
+            set_xy_led(1, 1, system_color);  // PHR 2 position (GEN -)
         }
     } else {
         // Normal mode (probability-shaded in Markov modes)
@@ -1127,6 +1150,7 @@ void set_device_mode(device_mode_t new_mode) {
     }
 
     stop_all_held_chords();
+    stop_all_ujam_keys();
     risky_mode = false;
     sus2_active = false;
     sus4_active = false;
@@ -1625,6 +1649,48 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             } else if (vis_row == DRUM_SEQ_ROWS && vis_col < DRUM_SEQ_NUM_PADS) {
                 drum_selected_pad = vis_col;
                 midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_DRUM_PAD, drum_selected_pad);
+            }
+        }
+        return false;
+    }
+
+    // UJAM Mode: rightmost 3 columns (x=0..2), rows y=1..4 send fixed single-note keyswitches
+    // (Style Phrases 48..59 by default, or Common Phrases 36..47 when ujam_common_bank is toggled)
+    if (LOWER_OCTAVE_MODE && record->event.key.col < 3 && record->event.key.row >= 1) {
+        uint8_t r = record->event.key.row;
+        uint8_t c = record->event.key.col;
+
+        if (record->event.pressed) {
+            // RISKY + PHR 2 (r=1, c=1): Genre / System Down
+            if (risky_mode && r == 1 && c == 1) {
+                if (current_system > 0) {
+                    current_system--;
+                    prev_chord_index   = 0;
+                    last_chord_index   = 1;
+                    risky_chord_played = false;
+                }
+                update_next_chords();
+                update_next_chord_leds();
+                return false;
+            }
+            // RISKY + END (r=4, c=1): Toggle Style (48..59) vs Common (36..47) keyswitch bank
+            if (risky_mode && r == 4 && c == 1) {
+                stop_all_ujam_keys();
+                ujam_common_bank = !ujam_common_bank;
+                update_next_chord_leds();
+                return false;
+            }
+            uint8_t base_note = UJAM_STYLE_NOTES[r][c];
+            if (base_note != 0) {
+                uint8_t note = ujam_common_bank ? (uint8_t)(base_note - 12) : base_note;
+                ujam_held_notes[r][c] = note;
+                midi_send_noteon(&midi_device, 0, note, 127);
+            }
+        } else {
+            uint8_t note = ujam_held_notes[r][c];
+            if (note != 0) {
+                midi_send_noteoff(&midi_device, 0, note, 0);
+                ujam_held_notes[r][c] = 0;
             }
         }
         return false;
