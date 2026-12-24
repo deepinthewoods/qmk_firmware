@@ -4,8 +4,13 @@
 #include "custom_actions.c"
 #include "quantum.h"
 #include "midi.h"
+#include "qmk_midi.h"
 #include "rgb_matrix.h"
 #include "id75.h"
+#include "markov_chord_maps.h"
+#ifdef RAW_ENABLE
+#    include "raw_hid.h"
+#endif
 
 
 #if defined(CONSOLE_ENABLE)
@@ -33,9 +38,118 @@
 
 #define MIDI_CC_KEY 101
 
+// Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
+#define ABLETON_MIDI_CH         15
+#define ABLETON_CC_SCALE_LO     99   // Ableton -> ID75: 6-bit mask for scale intervals 0..5
+#define ABLETON_CC_SCALE_HI     100  // Ableton -> ID75: 6-bit mask for scale intervals 6..11
+#define ABLETON_CC_KEY_SIG      101  // Bidirectional: 0..11 (C..B); incoming does not echo
+#define ABLETON_CC_MODE         102  // Ableton -> ID75: 0=Normal, 1=UJAM, 2=Drum Seq | ID75 -> Ableton: 0=resync req
+#define ABLETON_CC_DRUM_PAD     103  // Bidirectional: 0..7 (selected drum pad)
+#define ABLETON_CC_PLAYHEAD     104  // Ableton -> ID75: 0..31 (16th step), 127=stopped
+#define ABLETON_CC_CLEAR_STEPS  105  // Ableton -> ID75: clear all 32 step LEDs
+#define ABLETON_CC_PADS_LO      106  // Ableton -> ID75: bits 0..6 for pads 0..6 loaded
+#define ABLETON_CC_PADS_HI      107  // Ableton -> ID75: bit 0 for pad 7 loaded
+#define ABLETON_CC_STEP_ON      108  // Ableton -> ID75: step 0..31 ON | ID75 -> Ableton: toggle step
+#define ABLETON_CC_STEP_OFF     109  // Ableton -> ID75: step 0..31 OFF
+#define ABLETON_CC_STEPS_B0     110  // Ableton -> ID75: steps 0..6 bitmask
+#define ABLETON_CC_STEPS_B1     111  // Ableton -> ID75: steps 7..13 bitmask
+#define ABLETON_CC_STEPS_B2     112  // Ableton -> ID75: steps 14..20 bitmask
+#define ABLETON_CC_STEPS_B3     113  // Ableton -> ID75: steps 21..27 bitmask
+#define ABLETON_CC_STEPS_B4     114  // Ableton -> ID75: steps 28..31 bitmask
+
+// 12-bit pitch-class bitmasks for scale detection
+#define MAJOR_SCALE_MASK          0x0AB5U  // {0, 2, 4, 5, 7, 9, 11}
+#define NATURAL_MINOR_SCALE_MASK  0x05ADU  // {0, 2, 3, 5, 7, 8, 10}
+#define HARMONIC_MINOR_SCALE_MASK 0x09ADU  // {0, 2, 3, 5, 7, 8, 11}
+
+#define DRUM_SEQ_STEPS          32
+#define DRUM_SEQ_COLS           8
+#define DRUM_SEQ_ROWS           4
+#define DRUM_SEQ_NUM_PADS       8
+#define DRUM_PLAYHEAD_STOPPED   127
+
 #define NUM_MIDI_KEYS 65
 
-MidiDevice midi_device;
+// Uses QMK's global `midi_device` from qmk_midi.h (initialized by setup_midi())
+
+typedef enum {
+    MODE_NORMAL = 0,
+    MODE_UJAM = 1,
+    MODE_DRUM_SEQUENCER = 2,
+} device_mode_t;
+
+static device_mode_t current_mode          = MODE_NORMAL;
+static uint16_t      current_scale_mask    = MAJOR_SCALE_MASK;  // 12-bit mask of active scale intervals
+static bool          startup_resync_sent   = false;
+static uint16_t      startup_timer         = 0;
+static uint32_t      drum_steps_mask       = 0;
+static uint8_t       drum_selected_pad     = 0;
+static uint8_t       drum_loaded_pads_mask = 0xFF;
+static uint8_t       drum_playhead_step    = DRUM_PLAYHEAD_STOPPED;
+
+typedef enum {
+    CHORD_MAP_NONE   = 0,  // Exotic/pentatonic scales: scale LEDs only, single notes
+    CHORD_MAP_MAJOR  = 1,  // System 0 Mugglin Major
+    CHORD_MAP_MINOR  = 2,  // System 0 Mugglin Minor (Natural & Harmonic Minor)
+    CHORD_MAP_MARKOV = 3,  // 2nd-order Markov Genre Engine (Pop/Rock/Jazz/Classical/All + System 0 modal fallback)
+} chord_map_kind_t;
+
+// System / Genre selection state (0=Mugglin, 1=Pop, 2=Rock, 3=Jazz, 4=Classical, 5=All Chords)
+uint8_t current_system = 0;
+
+// 6 Genre / System Slots (selected via RISKY + SUS2/SUS4):
+//   0 (Red)    = Stephen Mugglin (Major & Minor; auto Pop Markov fallback for other church modes)
+//   1 (Orange) = Pop / Modern (2nd-order Markov)
+//   2 (Yellow) = Rock (2nd-order Markov)
+//   3 (Green)  = Jazz (2nd-order Markov)
+//   4 (Cyan)   = Classical (2nd-order Markov)
+//   5 (Blue)   = All Diatonic Chords (any of the 7 modes)
+static inline chord_map_kind_t get_active_chord_map(void) {
+    int8_t mmode = markov_mode_from_scale_mask(current_scale_mask);
+    if (mmode < 0) {
+        return CHORD_MAP_NONE;
+    }
+    if (current_system == 0) {
+        if (mmode == 0) return CHORD_MAP_MAJOR;
+        if (mmode == 1 || mmode == 2) return CHORD_MAP_MINOR;
+        return CHORD_MAP_MARKOV;  // Auto modal Markov fallback (Mixolydian/Dorian/Lydian/Phrygian)
+    }
+    return CHORD_MAP_MARKOV;
+}
+
+static inline uint8_t get_active_markov_genre(void) {
+    if (current_system >= 1 && current_system <= 4) {
+        return current_system - 1;  // 1=POP(0), 2=ROCK(1), 3=JAZZ(2), 4=CLASSICAL(3)
+    }
+    return MGENRE_POP;
+}
+
+static inline bool is_harmonic_minor_active(void) {
+    return (current_scale_mask & 0x0FFFU) == HARMONIC_MINOR_SCALE_MASK;
+}
+
+static uint16_t midi_rx_count = 0;
+static uint8_t  midi_last_b0  = 0;
+static uint8_t  midi_last_b1  = 0;
+static uint8_t  midi_last_b2  = 0;
+
+void stop_all_held_chords(void);
+
+// Physical layout is rotated 180 degrees relative to QMK matrix coordinates:
+//   visual top-left (high G, fret 0)     = matrix (x=14, y=4)
+//   visual bottom-left (low B, fret 0)   = matrix (x=14, y=0)
+//   visual right-hand controls           = matrix (x=0..2)
+static inline uint8_t vis_to_mat_x(uint8_t vis_col) { return (MATRIX_COLS - 1) - vis_col; }
+static inline uint8_t vis_to_mat_y(uint8_t vis_row) { return (MATRIX_ROWS - 1) - vis_row; }
+static inline uint8_t mat_to_vis_col(uint8_t mat_x) { return (MATRIX_COLS - 1) - mat_x; }
+static inline uint8_t mat_to_vis_row(uint8_t mat_y) { return (MATRIX_ROWS - 1) - mat_y; }
+
+static void set_vis_led_rgb(uint8_t vis_col, uint8_t vis_row, uint8_t r, uint8_t g, uint8_t b) {
+    uint8_t led_index = g_led_config.matrix_co[vis_to_mat_y(vis_row)][vis_to_mat_x(vis_col)];
+    if (led_index != NO_LED) {
+        rgb_matrix_set_color(led_index, r, g, b);
+    }
+}
 
 bool toggle_states[10] = {false, false, false, false, false, false, false, true, true, true};
 
@@ -47,13 +161,15 @@ bool enabledSus4 = false, enabledSus2 = false, enabledGreen = false;
 
 const uint8_t major_scale[] = {0, 2, 4, 5, 7, 9, 11};
 
+uint8_t prev_chord_index = 0;
 uint8_t last_chord_index = 1;
 bool risky_mode = false;
 
 int8_t octave = 3;
 
-// Add this global variable
-uint8_t chord_grid[MATRIX_ROWS][MATRIX_COLS] = {0};  // Initialize all to 0
+// Active chord index & probability weight (0..255) per matrix key
+uint8_t chord_grid[MATRIX_ROWS][MATRIX_COLS]      = {0};
+uint8_t chord_prob_grid[MATRIX_ROWS][MATRIX_COLS] = {0};
 
 bool risky_chord_played = false;
 
@@ -68,8 +184,7 @@ bool ENABLE_FREE_DIATONIC_CHORDS = true;
 
 int8_t extra_octaves = 0;
 
-// System selection state variables
-uint8_t current_system = 0; // 0-5 for 6 different systems
+// UJAM layer state variable
 bool LOWER_OCTAVE_MODE = false;
 
 bool chord_button_held = false;
@@ -307,261 +422,50 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 								MI_A2, MI_As1, MI_B2, MI_Fs4, MI_F4, MI_E4, MI_Ds4, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3)
 };
 
-// [system_index][safe_or_risky][chord_index][next_chord_slots]
-uint8_t nextChords[6][2][37][8] = {
-    { // System 0 (Original system)
-        { // Safe chords [0][0]
-            {}, // 0
-            {2,3,4,5,6}, // 1
-            {1, 3,5, 32, 33, 31}, // 2
-            {1,4,6}, // 3
-            {2,5,1, 31}, // 4
-            {1, 3, 6}, // 5
-            {2, 4, 1}, // 6
-            {}, // 7
-            {}, // 8 (IIIm7b5)
-            {}, // 9 (#Idim7)
-            {}, // 10 (VI)
-            {}, // 11 (#IVm7b5)
-            {}, // 12 (VII)
-            {}, // 13 (#IIdim7)
-            {}, // 14 (Vm)
-            {}, // 15 (I)
-            {}, // 16
-            {}, // 17 (Im6)
-            {}, // 18 (vo2)
-            {}, // 19 (II)
-            {}, // 20 (bVI)
-            {}, // 21 (bVII)
-            {}, // 22 (VIm7b5ob3)
-            {}, // 23 (#Vdim7)
-            {}, // 24 (III)
-            {}, // 25 (VIIm7b5)
-            {}, // 26
-            {}, // 27 (Idimob3)
-            {}, // 28 (bVI7)
-            {}, // 29 (bVII9)
-            {}, // 30
-            {2, 3, 4, 5, 6}, // 31 (Io5)
-            {1}, // 32 (IVm7)
-            {1}  // 33 (bII7)
-        },
-        { // Risky chords [0][1]
-            {}, // 0
-            {}, // 1
-            {}, // 2
-            {}, // 3
-            {}, // 4
-            {}, // 5
-            {}, // 6
-            {}, // 7
-            {10, 4}, // 8 (IIIm7b5)
-            {2}, // 9 (#Idim7)
-            {2}, // 10 (VI)
-            {12, 31, 5}, // 11 (#IVm7b5)
-            {3}, // 12 (VII)
-            {3}, // 13 (#IIdim7)
-            {15}, // 14 (Vm)
-            {4}, // 15 (I)
-            {}, // 16
-            {19, 18}, // 17 (Im6)
-            {19}, // 18 (vo2)
-            {5}, // 19 (II)
-            {21}, // 20 (bVI)
-            {1}, // 21 (bVII)
-            {19}, // 22 (VIm7b5ob3)
-            {6}, // 23 (#Vdim7)
-            {6}, // 24 (III)
-            {24}, // 25 (VIIm7b5)
-            {}, // 26
-            {2}, // 27 (Idimob3)
-            {31}, // 28 (bVI7)
-            {31}, // 29 (bVII9)
-            {}, // 30
-            {2, 3, 4, 5, 6}, // 31 (Io5)
-            {1}, // 32 (IVm7)
-            {1}  // 33 (bII7)
-        }
+// Stephen Mugglin Major Progression Map (System 0): [safe_or_risky][chord_index][next_chord_slots]
+const uint8_t mugglinMajorNextChords[2][37][8] = {
+    { // Safe chords [0]
+        {}, // 0
+        {2,3,4,5,6}, // 1
+        {1, 3,5, 32, 33, 31}, // 2
+        {1,4,6}, // 3
+        {2,5,1, 31}, // 4
+        {1, 3, 6}, // 5
+        {2, 4, 1}, // 6
+        {}, // 7
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {2, 3, 4, 5, 6}, // 31 (Io5)
+        {1}, // 32 (IVm7)
+        {1}  // 33 (bII7)
     },
-    { // System 1 https://chordprogressionblog.wordpress.com/2016/10/11/music-theory-the-chord-progression/
-        { // Safe chords [1][0]
-            {}, // 0
-            {1,2,3,4,5,6,7}, // 1
-            {3,5, 1}, // 2
-            {4,6,2, 1}, // 3
-            {1,3,5}, // 4
-            {1, 6}, // 5
-            {2, 4, 1}, // 6
-            {1, 6}, // 7
-            {}, // 8 (IIIm7b5)
-            {}, // 9 (#Idim7)
-            {}, // 10 (VI)
-            {}, // 11 (#IVm7b5)
-            {}, // 12 (VII)
-            {}, // 13 (#IIdim7)
-            {}, // 14 (Vm)
-            {}, // 15 (I)
-            {}, // 16
-            {}, // 17 (Im6)
-            {}, // 18 (vo2)
-            {}, // 19 (II)
-            {}, // 20 (bVI)
-            {}, // 21 (bVII)
-            {}, // 22 (VIm7b5ob3)
-            {}, // 23 (#Vdim7)
-            {}, // 24 (III)
-            {}, // 25 (VIIm7b5)
-            {}, // 26
-            {}, // 27 (Idimob3)
-            {}, // 28 (bVI7)
-            {}, // 29 (bVII9)
-            {}, // 30
-            {2, 3, 4, 5, 6}, // 31 (Io5)
-            {1}, // 32 (IVm7)
-            {1}  // 33 (bII7)
-        },
-        { // Risky chords [1][1]
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-        }
-    },
-    { // System 2 https://www.reddit.com/r/musictheory/comments/3xmc1w/chord_progression_guideline_chart/
-        { // Safe chords [2][0]
-            {}, // 0
-            {1,2,3,4,5,6, 7}, // 1
-            {4, 5, 7, 1}, // 2
-            {6, 2, 4, 5, 7, 1}, // 3
-            {5, 2, 5, 7, 1}, // 4
-            {1, 6, 7}, // 5
-            {3, 2, 4, 5, 1}, // 6
-            {5, 1, 6}, // 7
-            {}, // 8 (IIIm7b5)
-            {}, // 9 (#Idim7)
-            {}, // 10 (VI)
-            {}, // 11 (#IVm7b5)
-            {}, // 12 (VII)
-            {}, // 13 (#IIdim7)
-            {}, // 14 (Vm)
-            {}, // 15 (I)
-            {}, // 16
-            {}, // 17 (Im6)
-            {}, // 18 (vo2)
-            {}, // 19 (II)
-            {}, // 20 (bVI)
-            {}, // 21 (bVII)
-            {}, // 22 (VIm7b5ob3)
-            {}, // 23 (#Vdim7)
-            {}, // 24 (III)
-            {}, // 25 (VIIm7b5)
-            {}, // 26
-            {}, // 27 (Idimob3)
-            {}, // 28 (bVI7)
-            {}, // 29 (bVII9)
-            {}, // 30
-            {2, 3, 4, 5, 6}, // 31 (Io5)
-            {1}, // 32 (IVm7)
-            {1}  // 33 (bII7)
-        },
-        { // Risky chords [2][1]
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-        }
-    },
-    { // System 3 https://hyperbits.com/best-chord-progression-charts/ first
-        { // Safe chords [3][0]
-            {}, // 0
-            {1, 2, 3, 4, 5, 6}, // 1
-            {2, 3, 5, 1}, // 2
-            {3, 4, 6, 1}, // 3
-            {4, 2, 5, 1}, // 4
-            {1, 5, 3, 6, 1}, // 5
-            {6, 4, 1}, // 6
-            {}, // 7
-            {}, // 8 (IIIm7b5)
-            {}, // 9 (#Idim7)
-            {}, // 10 (VI)
-            {}, // 11 (#IVm7b5)
-            {}, // 12 (VII)
-            {}, // 13 (#IIdim7)
-            {}, // 14 (Vm)
-            {}, // 15 (I)
-            {}, // 16
-            {}, // 17 (Im6)
-            {}, // 18 (vo2)
-            {}, // 19 (II)
-            {}, // 20 (bVI)
-            {}, // 21 (bVII)
-            {}, // 22 (VIm7b5ob3)
-            {}, // 23 (#Vdim7)
-            {}, // 24 (III)
-            {}, // 25 (VIIm7b5)
-            {}, // 26
-            {}, // 27 (Idimob3)
-            {}, // 28 (bVI7)
-            {}, // 29 (bVII9)
-            {}, // 30
-            {}, // 31 (Io5)
-            {1}, // 32 (IVm7)
-            {1}  // 33 (bII7)
-        },
-        { // Risky chords [3][1]
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-        }
-    },
-    { // System 4 (New empty system)
-        { // Safe chords [4][0]
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-        },
-        { // Risky chords [4][1]
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-        }
-    },
-    { // System 5 (all chords)
-        { // Safe chords [5][0]
-             // Safe chords [3][0]
-            {}, // 0
-            {1, 2, 3, 4, 5, 6, 7}, // 1
- {1, 2, 3, 4, 5, 6, 7}, // 2
-
- {1, 2, 3, 4, 5, 6, 7}, // 3
- {1, 2, 3, 4, 5, 6, 7}, // 4
- {1, 2, 3, 4, 5, 6, 7}, // 5
- {1, 2, 3, 4, 5, 6, 7}, // 6
-              {1, 2, 3, 4, 5, 6, 7}, // 1// 7
-            {}, // 8 (IIIm7b5)
-            {}, // 9 (#Idim7)
-            {}, // 10 (VI)
-            {}, // 11 (#IVm7b5)
-            {}, // 12 (VII)
-            {}, // 13 (#IIdim7)
-            {}, // 14 (Vm)
-            {}, // 15 (I)
-            {}, // 16
-            {}, // 17 (Im6)
-            {}, // 18 (vo2)
-            {}, // 19 (II)
-            {}, // 20 (bVI)
-            {}, // 21 (bVII)
-            {}, // 22 (VIm7b5ob3)
-            {}, // 23 (#Vdim7)
-            {}, // 24 (III)
-            {}, // 25 (VIIm7b5)
-            {}, // 26
-            {}, // 27 (Idimob3)
-            {}, // 28 (bVI7)
-            {}, // 29 (bVII9)
-            {}, // 30
-            {}, // 31 (Io5)
-            {1}, // 32 (IVm7)
-            {1}  // 33 (bII7)
-        },
-        { // Risky chords [5][1]
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, 
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-        }
+    { // Risky chords [1]
+        {}, {}, {}, {}, {}, {}, {}, {},
+        {10, 4}, // 8 (IIIm7b5)
+        {2}, // 9 (#Idim7)
+        {2}, // 10 (VI)
+        {12, 31, 5}, // 11 (#IVm7b5)
+        {3}, // 12 (VII)
+        {3}, // 13 (#IIdim7)
+        {15}, // 14 (Vm)
+        {4}, // 15 (I)
+        {}, // 16
+        {19, 18}, // 17 (Im6)
+        {19}, // 18 (vo2)
+        {5}, // 19 (II)
+        {21}, // 20 (bVI)
+        {1}, // 21 (bVII)
+        {19}, // 22 (VIm7b5ob3)
+        {6}, // 23 (#Vdim7)
+        {6}, // 24 (III)
+        {24}, // 25 (VIIm7b5)
+        {}, // 26
+        {2}, // 27 (Idimob3)
+        {31}, // 28 (bVI7)
+        {31}, // 29 (bVII9)
+        {}, // 30
+        {2, 3, 4, 5, 6}, // 31 (Io5)
+        {1}, // 32 (IVm7)
+        {1}  // 33 (bII7)
     }
 };
 
@@ -657,16 +561,137 @@ const uint8_t PROGMEM LED_COLORS[][3] = {
 
 
 bool is_in_scale(uint8_t adjusted_note) {
-    // Define the intervals of the major scale
-    // Check if the adjusted note value exists in the major scale intervals
-    for (uint8_t i = 0; i < sizeof(major_scale); i++) {
-        if (adjusted_note == major_scale[i]) {
-            return true;
-        }
+    if (adjusted_note >= 12) {
+        return false;
     }
-
-    return false;
+    return (current_scale_mask & (1U << adjusted_note)) != 0;
 }
+
+// Stephen Mugglin's "A Progression Map for Minor Keys" (GenericMapMinor.pdf)
+// Safe/blue chords: 1..9 | Risky/green secondary & chromatic chords: 11..19
+#define MINOR_CHORD_COUNT 20
+#define MINOR_SAFE_MAX    9
+
+const int8_t minor_chord_tones[MINOR_CHORD_COUNT][5] = {
+    {0, -1, -1, -1, -1},  // 0  (blank / single note)
+    {0, 3, 7, 10, -1},    // 1  (i / im7)
+    {0, 3, 6, 10, -1},    // 2  (ii° / iiø7)
+    {0, 4, 7, 11, -1},    // 3  (bIII / bIIIM7; becomes bIII+ {0,4,8,11} in Harmonic Minor)
+    {0, 3, 7, 10, -1},    // 4  (iv / ivm7)
+    {0, 4, 7, 10, -1},    // 5  (V / V7)
+    {0, 4, 7, 11, -1},    // 6  (bVI / bVIM7)
+    {0, 3, 6, 9, -1},     // 7  (vii° / vii°7)
+    {0, 4, 7, 10, -1},    // 8  (bVII / bVII7 - Aeolian)
+    {0, 4, 7, -1, -1},    // 9  (bII - Neapolitan bII/4)
+    {-1, -1, -1, -1, -1}, // 10 (reserved)
+    {0, 4, 7, 10, -1},    // 11 (I7 = V7/iv)
+    {0, 4, 7, 10, -1},    // 12 (II7 = V7/V)
+    {0, 4, 7, 10, -1},    // 13 (bIII7 = V7/bVI)
+    {0, 3, 6, 9, -1},     // 14 (iii°7 = vii°7/iv)
+    {0, 3, 6, 9, -1},     // 15 (#iv°7 = vii°7/V)
+    {0, 3, 6, 10, -1},    // 16 (Vm7b5 / V°7 -> I7 or bVI)
+    {0, 4, 7, 10, -1},    // 17 (bVI7 = Aug6 -> im/5, V)
+    {0, 3, 6, 10, -1},    // 18 (vim7b5 = iiø7/V -> II7)
+    {0, 3, 6, 10, -1},    // 19 (bviim7b5 = iiø7/bVI -> bIII7)
+};
+
+const int8_t minor_chord_tones_sus2[MINOR_CHORD_COUNT][5] = {
+    {0, -1, -1, -1, -1},  // 0
+    {0, 2, 7, 10, -1},    // 1  (isus2)
+    {0, 2, 6, 10, -1},    // 2  (ii°sus2)
+    {0, 2, 7, 11, -1},    // 3  (bIIIsus2)
+    {0, 2, 7, 10, -1},    // 4  (ivsus2)
+    {0, 2, 7, 10, -1},    // 5  (Vsus2)
+    {0, 2, 7, 11, -1},    // 6  (bVIsus2)
+    {0, 2, 6, 9, -1},     // 7  (vii°sus2)
+    {0, 2, 7, 10, -1},    // 8  (bVIIsus2)
+    {0, 2, 7, -1, -1},    // 9  (bIIsus2)
+    {-1, -1, -1, -1, -1}, // 10
+    {0, 2, 7, 10, -1},    // 11
+    {0, 2, 7, 10, -1},    // 12
+    {0, 2, 7, 10, -1},    // 13
+    {0, 2, 6, 9, -1},     // 14
+    {0, 2, 6, 9, -1},     // 15
+    {0, 2, 6, 10, -1},    // 16
+    {0, 2, 7, 10, -1},    // 17
+    {0, 2, 6, 10, -1},    // 18
+    {0, 2, 6, 10, -1},    // 19
+};
+
+const int8_t minor_chord_tones_sus4[MINOR_CHORD_COUNT][5] = {
+    {0, -1, -1, -1, -1},  // 0
+    {0, 5, 7, 10, -1},    // 1  (isus4)
+    {0, 5, 6, 10, -1},    // 2  (ii°sus4)
+    {0, 5, 7, 11, -1},    // 3  (bIIIsus4)
+    {0, 5, 7, 10, -1},    // 4  (ivsus4)
+    {0, 5, 7, 10, -1},    // 5  (Vsus4)
+    {0, 5, 7, 11, -1},    // 6  (bVIsus4)
+    {0, 5, 6, 9, -1},     // 7  (vii°sus4)
+    {0, 5, 7, 10, -1},    // 8  (bVIIsus4)
+    {0, 5, 7, -1, -1},    // 9  (bIIsus4)
+    {-1, -1, -1, -1, -1}, // 10
+    {0, 5, 7, 10, -1},    // 11
+    {0, 5, 7, 10, -1},    // 12
+    {0, 5, 7, 10, -1},    // 13
+    {0, 5, 6, 9, -1},     // 14
+    {0, 5, 6, 9, -1},     // 15
+    {0, 5, 6, 10, -1},    // 16
+    {0, 5, 7, 10, -1},    // 17
+    {0, 5, 6, 10, -1},    // 18
+    {0, 5, 6, 10, -1},    // 19
+};
+
+const int8_t minor_chord_root_offsets[MINOR_CHORD_COUNT] = {
+    -1,  // 0  (blank)
+    0,   // 1  (i)
+    2,   // 2  (ii°)
+    3,   // 3  (bIII / bIII+)
+    5,   // 4  (iv)
+    7,   // 5  (V)
+    8,   // 6  (bVI)
+    11,  // 7  (vii°)
+    10,  // 8  (bVII)
+    1,   // 9  (bII)
+    -1,  // 10 (reserved)
+    0,   // 11 (I7 = V7/iv)
+    2,   // 12 (II7 = V7/V)
+    3,   // 13 (bIII7 = V7/bVI)
+    4,   // 14 (iii°7 = vii°7/iv)
+    6,   // 15 (#iv°7 = vii°7/V)
+    7,   // 16 (Vm7b5)
+    8,   // 17 (bVI7 = Aug6)
+    9,   // 18 (vim7b5 = iiø7/V)
+    10,  // 19 (bviim7b5 = iiø7/bVI)
+};
+
+// [safe_or_risky][chord_index][next_chord_slots]
+const uint8_t minorNextChords[2][MINOR_CHORD_COUNT][8] = {
+    { // Safe (blue boxes) [0]
+        {},                        // 0
+        {2, 3, 4, 5, 6, 7, 8, 0},  // 1  (i -> any blue area + bVII)
+        {5, 3, 4, 1, 0, 0, 0, 0},  // 2  (ii° -> V, bIII/bIII+, iv, i)
+        {4, 6, 1, 9, 0, 0, 0, 0},  // 3  (bIII/bIII+ -> iv, bVI, i, bII)
+        {5, 2, 7, 1, 0, 0, 0, 0},  // 4  (iv -> V, ii°, vii°, i)
+        {1, 6, 3, 0, 0, 0, 0, 0},  // 5  (V -> i, bVI, bIII)
+        {4, 2, 7, 8, 9, 0, 0, 0},  // 6  (bVI -> iv, ii°, vii°, bVII, bII)
+        {1, 5, 3, 0, 0, 0, 0, 0},  // 7  (vii° -> i, V, bIII)
+        {1, 6, 3, 0, 0, 0, 0, 0},  // 8  (bVII -> i, bVI, bIII)
+        {5, 2, 7, 1, 0, 0, 0, 0},  // 9  (bII -> V, ii°, vii°, i)
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+    },
+    { // Risky (green circles/octagons) [1]
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
+        {4, 9, 0, 0, 0, 0, 0, 0},  // 11 (I7 -> iv, bII)
+        {5, 0, 0, 0, 0, 0, 0, 0},  // 12 (II7 -> V)
+        {6, 4, 0, 0, 0, 0, 0, 0},  // 13 (bIII7 -> bVI, iv)
+        {4, 9, 0, 0, 0, 0, 0, 0},  // 14 (iii°7 -> iv, bII)
+        {5, 1, 0, 0, 0, 0, 0, 0},  // 15 (#iv°7 -> V, i)
+        {11, 6, 0, 0, 0, 0, 0, 0}, // 16 (Vm7b5 -> I7, bVI)
+        {5, 1, 0, 0, 0, 0, 0, 0},  // 17 (bVI7 Aug6 -> V, i)
+        {12, 0, 0, 0, 0, 0, 0, 0}, // 18 (vim7b5 -> II7)
+        {13, 0, 0, 0, 0, 0, 0, 0}, // 19 (bviim7b5 -> bIII7)
+    }
+};
 
 // Map diatonic scale degrees to basic chord indices (I-VII = 1-7)
 uint8_t get_diatonic_chord_index(uint8_t adjusted_note) {
@@ -676,6 +701,31 @@ uint8_t get_diatonic_chord_index(uint8_t adjusted_note) {
         }
     }
     return 0;  // Not a diatonic root
+}
+
+// Map minor scale degrees to basic minor chord indices (1..8)
+uint8_t get_diatonic_minor_chord_index(uint8_t adjusted_note) {
+    switch (adjusted_note) {
+        case 0:  return 1;  // i
+        case 2:  return 2;  // ii°
+        case 3:  return 3;  // bIII / bIII+
+        case 5:  return 4;  // iv
+        case 7:  return 5;  // V
+        case 8:  return 6;  // bVI
+        case 10: return 8;  // bVII
+        case 11: return 7;  // vii°
+        default: return 0;
+    }
+}
+
+// Map scale degree to Markov diatonic chord state (1..7) for active genre & mode
+uint8_t get_diatonic_markov_chord_index(uint8_t genre, uint8_t mode, uint8_t adjusted_note) {
+    for (uint8_t st = 1; st <= 7; st++) {
+        if (MARKOV_CHORDS[genre][mode][st].root == (int8_t)adjusted_note) {
+            return st;
+        }
+    }
+    return 0;
 }
 
 void set_xy_led(uint8_t x, uint8_t y, uint8_t color_index) {
@@ -689,95 +739,251 @@ void set_xy_led(uint8_t x, uint8_t y, uint8_t color_index) {
     }
 }
 
+// Probability-shaded chord LED using a perceptual quadratic brightness curve:
+// prob = 255 -> 100% brightness, prob = 70 -> ~18% brightness (clearly readable yet distinct)
+static void set_xy_chord_led(uint8_t x, uint8_t y, uint8_t color_index, uint8_t prob) {
+    uint8_t led_index = g_led_config.matrix_co[y][x];
+    if (led_index == NO_LED) {
+        return;
+    }
+    uint8_t r = pgm_read_byte(&LED_COLORS[color_index][0]);
+    uint8_t g = pgm_read_byte(&LED_COLORS[color_index][1]);
+    uint8_t b = pgm_read_byte(&LED_COLORS[color_index][2]);
+    if (prob > 0 && prob < 255) {
+        uint16_t norm  = (prob > 70) ? (uint16_t)(prob - 70) : 0;  // 0..185
+        uint16_t scale = 45 + (uint16_t)((norm * norm * 210UL) / (185UL * 185UL));
+        r = (uint8_t)(((uint16_t)r * scale) / 255);
+        g = (uint8_t)(((uint16_t)g * scale) / 255);
+        b = (uint8_t)(((uint16_t)b * scale) / 255);
+    }
+    rgb_matrix_set_color(led_index, r, g, b);
+}
+
 void update_next_chords(void) {
-    const uint8_t (*next_chords)[8];
-    uint8_t num_next_chords;
-    bool show_all_risky = false;
-
-    // current_system is now directly managed by up/down controls
-    
-    // Handle system 4 special case
-    if (current_system == 4) {
-        if (!LOWER_OCTAVE_MODE) {
-            LOWER_OCTAVE_MODE = true;
-            layer_on(1);  // Switch to layer 1
-        }
-    } else {
-        if (LOWER_OCTAVE_MODE) {
-            LOWER_OCTAVE_MODE = false;
-            layer_off(1);  // Switch back to layer 0
-        }
+    if (current_mode == MODE_DRUM_SEQUENCER) {
+        return;
     }
 
-    if (risky_chord_played) {
-        next_chords = &nextChords[current_system][1][0];
-        num_next_chords = 8;
-    } else if (risky_mode) {
-        show_all_risky = true;
-        next_chords = &nextChords[current_system][1][0];
-        num_next_chords = sizeof(nextChords[0][1]) / sizeof(nextChords[0][1][0]);
-    } else {
-        next_chords = &nextChords[current_system][0][0];
-        num_next_chords = sizeof(nextChords[0][0]) / sizeof(nextChords[0][0][0]);
-    }
+    bool show_all_risky = (!risky_chord_played && risky_mode);
 
-    // Clear the chord grid
-    xprintf("clear chord grid\n");
+    // Clear the chord and probability grids
     memset(chord_grid, 0, sizeof(chord_grid));
+    memset(chord_prob_grid, 0, sizeof(chord_prob_grid));
 
-    // Calculate chord_grid values
+    chord_map_kind_t map_kind = get_active_chord_map();
+    if (map_kind == CHORD_MAP_NONE) {
+        return;
+    }
+
+    // --- 2nd-Order Markov Genre Engine (Pop/Rock/Jazz/Classical/All + System 0 modal fallback) ---
+    if (map_kind == CHORD_MAP_MARKOV) {
+        int8_t  mmode = markov_mode_from_scale_mask(current_scale_mask);
+        uint8_t genre = get_active_markov_genre();
+        if (mmode < 0) return;
+
+        if (last_chord_index == 0 || last_chord_index >= MARKOV_NUM_STATES) {
+            last_chord_index = 1;
+            prev_chord_index = 0;
+        }
+
+        // Lookup next chords once (2nd-order with 1st-order fallback)
+        const markov_trans_t* next_list = markov_lookup_next(genre, (uint8_t)mmode, prev_chord_index, last_chord_index);
+        const markov_trans_t* risky_list = (last_chord_index >= 1 && last_chord_index <= 7)
+                                           ? MARKOV_RISKY_FROM_SAFE[genre][mmode][last_chord_index]
+                                           : NULL;
+
+        for (int y = 0; y < MATRIX_ROWS; y++) {
+            for (int x = 2; x < MATRIX_COLS; x++) {
+                uint8_t adjusted_note = relativeNotes[y][x];
+
+                // Keep current chord playable at its root (and visually anchored)
+                int8_t cur_root = MARKOV_CHORDS[genre][mmode][last_chord_index].root;
+                if (cur_root != -1 && adjusted_note == (uint8_t)cur_root) {
+                    chord_grid[y][x]      = last_chord_index;
+                    chord_prob_grid[y][x] = (current_system == 5) ? 255 : 110;
+                    continue;
+                }
+
+                if (show_all_risky) {
+                    // First highlight risky chords empirically observed after current chord (shaded by prob)
+                    bool matched = false;
+                    if (risky_list != NULL) {
+                        for (int i = 0; i < MARKOV_MAX_TRANS; i++) {
+                            uint8_t st = risky_list[i].state;
+                            if (st == 0) break;
+                            if (MARKOV_CHORDS[genre][mmode][st].root == (int8_t)adjusted_note) {
+                                chord_grid[y][x]      = st;
+                                chord_prob_grid[y][x] = risky_list[i].prob;
+                                matched               = true;
+                                break;
+                            }
+                        }
+                    }
+                    // Also make all other risky chords in this genre's palette reachable at low glow
+                    if (!matched) {
+                        for (uint8_t st = 8; st < MARKOV_NUM_STATES; st++) {
+                            if (MARKOV_CHORDS[genre][mmode][st].root == (int8_t)adjusted_note) {
+                                chord_grid[y][x]      = st;
+                                chord_prob_grid[y][x] = 70;
+                                break;
+                            }
+                        }
+                    }
+                } else if (current_system == 5) {
+                    // System 5 ("All Diatonic Chords") at full brightness
+                    uint8_t st = get_diatonic_markov_chord_index(genre, (uint8_t)mmode, adjusted_note);
+                    if (st != 0) {
+                        chord_grid[y][x]      = st;
+                        chord_prob_grid[y][x] = 255;
+                    }
+                } else if (next_list != NULL) {
+                    for (int i = 0; i < MARKOV_MAX_TRANS; i++) {
+                        uint8_t st = next_list[i].state;
+                        if (st == 0) break;
+                        if (MARKOV_CHORDS[genre][mmode][st].root == (int8_t)adjusted_note) {
+                            chord_grid[y][x]      = st;
+                            chord_prob_grid[y][x] = next_list[i].prob;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    // --- System 0: Stephen Mugglin Minor Progression Map ---
+    if (map_kind == CHORD_MAP_MINOR) {
+        if (last_chord_index >= MINOR_CHORD_COUNT) {
+            last_chord_index = 1;
+        }
+        const uint8_t (*minor_next)[8] = risky_chord_played ? minorNextChords[1] : minorNextChords[0];
+
+        for (int y = 0; y < MATRIX_ROWS; y++) {
+            for (int x = 2; x < MATRIX_COLS; x++) {
+                uint8_t adjusted_note = relativeNotes[y][x];
+
+                if (last_chord_index > 0) {
+                    int8_t cur_root = minor_chord_root_offsets[last_chord_index];
+                    if (cur_root != -1 && adjusted_note == cur_root) {
+                        chord_grid[y][x]      = last_chord_index;
+                        chord_prob_grid[y][x] = 255;
+                        continue;
+                    }
+                }
+
+                if (show_all_risky) {
+                    for (uint8_t ci = 11; ci < MINOR_CHORD_COUNT; ci++) {
+                        int8_t root_offset = minor_chord_root_offsets[ci];
+                        if (root_offset != -1 && adjusted_note == root_offset) {
+                            chord_grid[y][x]      = ci;
+                            chord_prob_grid[y][x] = 255;
+                            break;
+                        }
+                    }
+                } else {
+                    for (int i = 0; i < 8; i++) {
+                        uint8_t next_ci = minor_next[last_chord_index][i];
+                        if (next_ci == 0) break;
+                        int8_t root_offset = minor_chord_root_offsets[next_ci];
+                        if (root_offset != -1 && adjusted_note == root_offset) {
+                            chord_grid[y][x]      = next_ci;
+                            chord_prob_grid[y][x] = 255;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    // --- System 0: Stephen Mugglin Major Progression Map ---
+    const uint8_t (*next_chords)[8] = risky_chord_played ? mugglinMajorNextChords[1] : mugglinMajorNextChords[0];
+
     for (int y = 0; y < MATRIX_ROWS; y++) {
         for (int x = 2; x < MATRIX_COLS; x++) {
             uint8_t adjusted_note = relativeNotes[y][x];
-            
-            // First check if this note corresponds to the current chord
-            if (last_chord_index > 0) {
+
+            if (last_chord_index > 0 && last_chord_index < sizeof(chord_root_offsets)) {
                 int8_t current_root_offset = chord_root_offsets[last_chord_index];
                 if (current_root_offset != -1 && adjusted_note == current_root_offset) {
-                    chord_grid[y][x] = last_chord_index;
-                    continue;  // Skip checking other chords for this position
+                    chord_grid[y][x]      = last_chord_index;
+                    chord_prob_grid[y][x] = 255;
+                    continue;
                 }
             }
-            
+
             if (show_all_risky) {
                 for (uint8_t chord_index = 8; chord_index < sizeof(chord_root_offsets); chord_index++) {
                     int8_t root_offset = chord_root_offsets[chord_index];
                     if (root_offset != -1 && adjusted_note == root_offset) {
-                        chord_grid[y][x] = chord_index;
+                        chord_grid[y][x]      = chord_index;
+                        chord_prob_grid[y][x] = 255;
                         break;
                     }
                 }
             } else {
-                for (int i = 0; i < num_next_chords; i++) {
+                for (int i = 0; i < 8; i++) {
                     uint8_t next_chord_index = next_chords[last_chord_index][i];
-                    if (next_chord_index == 0) break;  // End of available chords
-                    
+                    if (next_chord_index == 0) break;
+
                     int8_t root_offset = chord_root_offsets[next_chord_index];
                     if (root_offset != -1 && adjusted_note == root_offset) {
-                        chord_grid[y][x] = next_chord_index;
-                        xprintf("populate chord grid %d %d %d\n", x, y, next_chord_index);
+                        chord_grid[y][x]      = next_chord_index;
+                        chord_prob_grid[y][x] = 255;
                         break;
                     }
                 }
             }
         }
     }
-    xprintf("Final chord_grid:\n");
-    for (int y = 0; y < MATRIX_ROWS; y++) {
-        for (int x = 2; x < MATRIX_COLS; x++) {
-            xprintf("%2d ", chord_grid[y][x]);
+}
+
+static void update_drum_sequencer_leds(void) {
+    rgb_matrix_set_color_all(0, 0, 0);
+
+    // Top-left 8x4 step sequencer grid (vis_row 0..3, vis_col 0..7 -> step 0..31)
+    for (uint8_t r = 0; r < DRUM_SEQ_ROWS; r++) {
+        for (uint8_t c = 0; c < DRUM_SEQ_COLS; c++) {
+            uint8_t step        = (r * DRUM_SEQ_COLS) + c;
+            bool    has_hit     = (drum_steps_mask & (1UL << step)) != 0;
+            bool    is_playhead = (drum_playhead_step < DRUM_SEQ_STEPS) && (drum_playhead_step == step);
+
+            if (is_playhead && has_hit) {
+                set_vis_led_rgb(c, r, 255, 255, 255);  // Bright white: playhead on active hit
+            } else if (is_playhead) {
+                set_vis_led_rgb(c, r, 0, 255, 0);      // Bright green: moving playhead
+            } else if (has_hit) {
+                set_vis_led_rgb(c, r, 255, 110, 0);    // Orange/amber: programmed drum hit
+            } else if ((step % 4) == 0) {
+                set_vis_led_rgb(c, r, 12, 12, 24);     // Subtle dim marker on quarter-note beats
+            }
         }
-        xprintf("\n");
+    }
+
+    // Bottom row leftmost 8 keys (vis_row 4, vis_col 0..7): drum pad selectors 0..7
+    for (uint8_t pad = 0; pad < DRUM_SEQ_NUM_PADS; pad++) {
+        if (pad == drum_selected_pad) {
+            set_vis_led_rgb(pad, DRUM_SEQ_ROWS, 0, 255, 255);  // Bright cyan: selected drum
+        } else if (drum_loaded_pads_mask & (1U << pad)) {
+            set_vis_led_rgb(pad, DRUM_SEQ_ROWS, 0, 35, 120);   // Dim blue: loaded drum pad
+        }
     }
 }
 
 void update_next_chord_leds(void) {
+    if (current_mode == MODE_DRUM_SEQUENCER) {
+        update_drum_sequencer_leds();
+        return;
+    }
+
     uint8_t chord_color = (risky_mode || risky_chord_played) ? COLOR_CHORD_RISKY : COLOR_CHORD_SAFE;
     rgb_matrix_set_color_all(0, 0, 0);
     
     if (LOWER_OCTAVE_MODE) {
-        // Special handling for LOWER_OCTAVE_MODE
-        // Turn off top row (y=0)
+        // Special handling for LOWER_OCTAVE_MODE (UJAM mode)
+        // Turn off bottom row (y=0)
         for (int x = 0; x < MATRIX_COLS; x++) {
             rgb_matrix_set_color(g_led_config.matrix_co[0][x], 0, 0, 0);
         }
@@ -803,53 +1009,24 @@ void update_next_chord_leds(void) {
             }
         }
         
-        // Handle remaining columns (x=3+) normally
+        // Handle remaining columns (x=3+) normally (probability-shaded in Markov modes)
         for (int y = 0; y < MATRIX_ROWS; y++) {
             for (int x = 3; x < MATRIX_COLS; x++) {
                 uint8_t adjusted_note = relativeNotes[y][x];
-                uint8_t chord_index = chord_grid[y][x];
-                bool note_handled = false;
+                uint8_t chord_index   = chord_grid[y][x];
+                uint8_t prob          = chord_prob_grid[y][x];
+                bool note_handled     = false;
 
-                // First priority: Chord roots
+                // First priority: Chord roots (shaded by Markov probability)
                 if (chord_index != 0) {
-                    set_xy_led(x, y, chord_color);
+                    set_xy_chord_led(x, y, chord_color, prob);
                     note_handled = true;
                 }
 
                 // Second priority: Key center
                 if (adjusted_note == 0) {
                     if (chord_index != 0) {
-                        set_xy_led(x, y, COLOR_KEY_CENTER_VALID);
-                    } else {
-                        set_xy_led(x, y, COLOR_KEY_CENTER);
-                    }
-                    note_handled = true;
-                }
-
-                // Third priority: Scale notes that aren't already highlighted
-                if (!note_handled && is_in_scale(adjusted_note)) {
-                    set_xy_led(x, y, COLOR_IN_SCALE);
-                }
-            }
-        }
-    } else {
-        // Normal mode - existing logic
-        for (int y = 0; y < MATRIX_ROWS; y++) {
-            for (int x = 2; x < MATRIX_COLS; x++) {
-                uint8_t adjusted_note = relativeNotes[y][x];
-                uint8_t chord_index = chord_grid[y][x];
-                bool note_handled = false;
-
-                // First priority: Chord roots
-                if (chord_index != 0) {
-                    set_xy_led(x, y, chord_color);
-                    note_handled = true;
-                }
-
-                // Second priority: Key center
-                if (adjusted_note == 0) {
-                    if (chord_index != 0) {
-                        set_xy_led(x, y, COLOR_KEY_CENTER_VALID);
+                        set_xy_chord_led(x, y, COLOR_KEY_CENTER_VALID, prob);
                     } else {
                         set_xy_led(x, y, COLOR_KEY_CENTER);
                     }
@@ -863,122 +1040,315 @@ void update_next_chord_leds(void) {
             }
         }
 
-        // Special case: When risky key is held in layout 1, turn off control LEDs and third column
-        if (risky_mode && LOWER_OCTAVE_MODE) {
-            // Turn off third column (x=2)
+        // When risky key is held in layout 1, show system color on system up/down keys
+        if (risky_mode) {
             for (int y = 0; y < MATRIX_ROWS; y++) {
                 rgb_matrix_set_color(g_led_config.matrix_co[y][2], 0, 0, 0);
             }
-            
-            // Show current system on RANDOM_CC_0 and MI_Cs1 positions (0,1) and (1,1)
             uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
-            set_xy_led(1, 0, system_color);  // RANDOM_CC_0 position
-            set_xy_led(1, 1, system_color);  // MI_Cs1 position
-            
-            // Turn off other control LEDs
-            set_xy_led(0, 1, 0); // SUS2_ENABLE off
-            set_xy_led(0, 2, 0); // SUS4_ENABLE off  
-            set_xy_led(0, 3, 0); // OCTAVE_UP off
-            set_xy_led(0, 4, 0); // OCTAVE_DOWN off
-            set_xy_led(1, 2, 0); // TOGGLE_8 off
-            set_xy_led(1, 3, 0); // TOGGLE_9 off
-            set_xy_led(1, 4, 0); // TOGGLE_10 off
-        } else {
-            // Normal toggle and octave LEDs
-            set_xy_led(0, 0, toggle_states[0] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(0, 1, toggle_states[1] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(0, 2, toggle_states[2] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 0, system_color);  // RANDOM_CC_0 position (system up)
+            set_xy_led(1, 1, system_color);  // MI_Cs1 position (system down)
+        }
+    } else {
+        // Normal mode (probability-shaded in Markov modes)
+        for (int y = 0; y < MATRIX_ROWS; y++) {
+            for (int x = 2; x < MATRIX_COLS; x++) {
+                uint8_t adjusted_note = relativeNotes[y][x];
+                uint8_t chord_index   = chord_grid[y][x];
+                uint8_t prob          = chord_prob_grid[y][x];
+                bool note_handled     = false;
 
-            // Set octave and extra octaves colors
-            int8_t colorIndex = octave - 3;
-            int8_t extraOctaveIndex = extra_octaves;
-            uint8_t octColor = COLOR_OCTAVE_COLOR_0 + abs(colorIndex) - 1;
-            uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extraOctaveIndex) - 1;
-
-            if (risky_mode) {
-                // Display extra octaves when risky mode is active
-                if (extra_octaves < 0) {
-                    set_xy_led(0, 4, extraOctColor);
-                } else if (extra_octaves > 0) {
-                    set_xy_led(0, 3, extraOctColor);
+                // First priority: Chord roots (shaded by Markov probability)
+                if (chord_index != 0) {
+                    set_xy_chord_led(x, y, chord_color, prob);
+                    note_handled = true;
                 }
-                // Display current system color on SUS2 and SUS4 buttons in risky mode
-                uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
-                set_xy_led(0, 1, system_color);  // SUS2 button shows current system
-                set_xy_led(0, 2, system_color);  // SUS4 button shows current system
-            } else {
-                // Display normal octave when risky mode is not active
-                if (colorIndex < 0) {
-                    set_xy_led(0, 4, octColor);
-                } else if (colorIndex > 0) {
-                    set_xy_led(0, 3, octColor);
+
+                // Second priority: Key center
+                if (adjusted_note == 0) {
+                    if (chord_index != 0) {
+                        set_xy_chord_led(x, y, COLOR_KEY_CENTER_VALID, prob);
+                    } else {
+                        set_xy_led(x, y, COLOR_KEY_CENTER);
+                    }
+                    note_handled = true;
+                }
+
+                // Third priority: Scale notes that aren't already highlighted
+                if (!note_handled && is_in_scale(adjusted_note)) {
+                    set_xy_led(x, y, COLOR_IN_SCALE);
                 }
             }
-
-            set_xy_led(1, 0, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 1, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 4, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
         }
+
+        // Normal toggle and octave LEDs
+        set_xy_led(0, 0, toggle_states[0] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        set_xy_led(0, 1, toggle_states[1] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        set_xy_led(0, 2, toggle_states[2] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+
+        // Set octave and extra octaves colors
+        int8_t colorIndex = octave - 3;
+        int8_t extraOctaveIndex = extra_octaves;
+        uint8_t octColor = COLOR_OCTAVE_COLOR_0 + abs(colorIndex) - 1;
+        uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extraOctaveIndex) - 1;
+
+        if (risky_mode) {
+            // Display extra octaves when risky mode is active
+            if (extra_octaves < 0) {
+                set_xy_led(0, 4, extraOctColor);
+            } else if (extra_octaves > 0) {
+                set_xy_led(0, 3, extraOctColor);
+            }
+            // Display current system color on SUS2 and SUS4 buttons in risky mode
+            uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
+            set_xy_led(0, 1, system_color);  // SUS2 button shows current system
+            set_xy_led(0, 2, system_color);  // SUS4 button shows current system
+        } else {
+            // Display normal octave when risky mode is not active
+            if (colorIndex < 0) {
+                set_xy_led(0, 4, octColor);
+            } else if (colorIndex > 0) {
+                set_xy_led(0, 3, octColor);
+            }
+        }
+
+        set_xy_led(1, 0, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        set_xy_led(1, 1, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        set_xy_led(1, 4, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
     }
 }
 
-void setKeyLEDs(int8_t keySignature) {
+void set_device_mode(device_mode_t new_mode) {
+    if (new_mode == current_mode) {
+        update_next_chord_leds();
+        return;
+    }
+
+    stop_all_held_chords();
+    risky_mode = false;
+    sus2_active = false;
+    sus4_active = false;
+    sus2_button_held = false;
+    sus4_button_held = false;
+
+    if (new_mode == MODE_NORMAL) {
+        current_mode = MODE_NORMAL;
+        LOWER_OCTAVE_MODE = false;
+        layer_off(1);
+        update_next_chords();
+        update_next_chord_leds();
+    } else if (new_mode == MODE_UJAM) {
+        // UJAM mode is decoupled from genre/system: keeps your selected genre on the left 12 cols
+        current_mode = MODE_UJAM;
+        LOWER_OCTAVE_MODE = true;
+        layer_on(1);
+        update_next_chords();
+        update_next_chord_leds();
+    } else if (new_mode == MODE_DRUM_SEQUENCER) {
+        current_mode = MODE_DRUM_SEQUENCER;
+        LOWER_OCTAVE_MODE = false;
+        layer_off(1);
+        update_next_chord_leds();
+    }
+}
+
+void setKeyLEDs_internal(int8_t keySignature, bool send_midi) {
     key_signature = (keySignature + 12) % 12;
-    // xprintf("Setting key signature to: %d\n", key_signature);
     
     for (int y = 0; y < MATRIX_ROWS; y++) {
         for (int x = 2; x < MATRIX_COLS; x++) {
             uint16_t keycode = pgm_read_word(&keymaps[0][y][x]);
-            
-            // Calculate the note value within the octave (0-11)
-            // Assuming MI_C_1 is the lowest C note in your MIDI range
             int8_t note_value = (keycode - MI_C1 + 12) % 12;
-            
-            // Adjust the note value based on the key signature
-            // We subtract the key_signature because moving up in key signatures
-            // (adding sharps) is equivalent to moving down in pitch class
             int8_t adjusted_note = (note_value - key_signature + 12) % 12;
-            
             relativeNotes[y][x] = adjusted_note;
-            
-            // xprintf("Key at (%d, %d): keycode %d, note_value %d, adjusted %d\n", 
-            //         x, y, keycode, note_value, adjusted_note);
         }
     }
     update_next_chords();
     update_next_chord_leds();
-   // uint8_t scaled_key_value = ((key_signature + 2) % 12) * 127 / 11;
-    midi_send_cc(&midi_device, 0, MIDI_CC_KEY, key_signature);
+    if (send_midi) {
+        midi_send_cc(&midi_device, 0, MIDI_CC_KEY, key_signature);
+        midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_KEY_SIG, key_signature);
+    }
+}
 
+void setKeyLEDs(int8_t keySignature) {
+    setKeyLEDs_internal(keySignature, true);
 }
 
 uint8_t midiR = 0;
 void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t byte1, uint8_t byte2) {
-    // Handle MIDI message here
-    // byte0 is typically the status byte (includes channel and message type)
-    // byte1 and byte2 depend on the message type
-    // xprintf("midi msg: %d %d %d", byte0, byte1, byte2);
-    // uint8_t channel = byte0 & 0x0F;
-    uint8_t type = byte0 & 0xF0;
+    midi_rx_count++;
+    midi_last_b0 = byte0;
+    midi_last_b1 = byte1;
+    midi_last_b2 = byte2;
+    midiR++;
+    xprintf("midi msg (%u): %02X %02X %02X\n", cnt, byte0, byte1, byte2);
 
-    if (type == 0xB0) {  // Control Change
-        // uint8_t control_number = byte1;
-        uint8_t control_value = byte2;
-        // Handle CC message
-        setKeyLEDs(control_value);
+    uint8_t type = byte0 & 0xF0;
+    uint8_t chan = byte0 & 0x0F;
+
+    if (type == 0xB0 && chan == ABLETON_MIDI_CH) {  // Control Change on Channel 16
+        uint8_t cc  = byte1 & 0x7F;
+        uint8_t val = byte2 & 0x7F;
+
+        switch (cc) {
+            case ABLETON_CC_SCALE_LO: {
+                uint16_t prev_mask = current_scale_mask;
+                current_scale_mask = (current_scale_mask & 0x0FC0U) | (uint16_t)(val & 0x3FU);
+                if (current_scale_mask != prev_mask) {
+                    prev_chord_index = 0;
+                    last_chord_index = 1;
+                    risky_mode = false;
+                    risky_chord_played = false;
+                }
+                update_next_chords();
+                update_next_chord_leds();
+                break;
+            }
+            case ABLETON_CC_SCALE_HI: {
+                uint16_t prev_mask = current_scale_mask;
+                current_scale_mask = (current_scale_mask & 0x003FU) | ((uint16_t)(val & 0x3FU) << 6);
+                if (current_scale_mask != prev_mask) {
+                    prev_chord_index = 0;
+                    last_chord_index = 1;
+                    risky_mode = false;
+                    risky_chord_played = false;
+                }
+                update_next_chords();
+                update_next_chord_leds();
+                break;
+            }
+            case ABLETON_CC_KEY_SIG:
+                setKeyLEDs_internal(val, false);
+                break;
+            case ABLETON_CC_MODE:
+                if (val <= MODE_DRUM_SEQUENCER) {
+                    set_device_mode((device_mode_t)val);
+                }
+                break;
+            case ABLETON_CC_DRUM_PAD:
+                if (val < DRUM_SEQ_NUM_PADS) {
+                    drum_selected_pad = val;
+                }
+                break;
+            case ABLETON_CC_PLAYHEAD:
+                drum_playhead_step = (val < DRUM_SEQ_STEPS) ? val : DRUM_PLAYHEAD_STOPPED;
+                break;
+            case ABLETON_CC_CLEAR_STEPS:
+                drum_steps_mask = 0;
+                break;
+            case ABLETON_CC_PADS_LO:
+                drum_loaded_pads_mask = (drum_loaded_pads_mask & 0x80) | (val & 0x7F);
+                break;
+            case ABLETON_CC_PADS_HI:
+                drum_loaded_pads_mask = (drum_loaded_pads_mask & 0x7F) | ((val & 0x01) << 7);
+                break;
+            case ABLETON_CC_STEP_ON:
+                if (val < DRUM_SEQ_STEPS) {
+                    drum_steps_mask |= (1UL << val);
+                }
+                break;
+            case ABLETON_CC_STEP_OFF:
+                if (val < DRUM_SEQ_STEPS) {
+                    drum_steps_mask &= ~(1UL << val);
+                }
+                break;
+            case ABLETON_CC_STEPS_B0:
+                drum_steps_mask = (drum_steps_mask & ~(0x7FUL << 0)) | ((uint32_t)(val & 0x7F) << 0);
+                break;
+            case ABLETON_CC_STEPS_B1:
+                drum_steps_mask = (drum_steps_mask & ~(0x7FUL << 7)) | ((uint32_t)(val & 0x7F) << 7);
+                break;
+            case ABLETON_CC_STEPS_B2:
+                drum_steps_mask = (drum_steps_mask & ~(0x7FUL << 14)) | ((uint32_t)(val & 0x7F) << 14);
+                break;
+            case ABLETON_CC_STEPS_B3:
+                drum_steps_mask = (drum_steps_mask & ~(0x7FUL << 21)) | ((uint32_t)(val & 0x7F) << 21);
+                break;
+            case ABLETON_CC_STEPS_B4:
+                drum_steps_mask = (drum_steps_mask & ~(0x0FUL << 28)) | ((uint32_t)(val & 0x0F) << 28);
+                break;
+            default:
+                break;
+        }
     }
-    // Handle other MIDI message types as needed
 }
+
+#ifdef RAW_ENABLE
+void raw_hid_receive(uint8_t *data, uint8_t length) {
+    if (length < 8) {
+        return;
+    }
+    if (data[0] == 0xDE && data[1] == 0xAD && data[2] == 0xBE && data[3] == 0xEF) {
+        if (data[4] == 'B' && data[5] == 'O' && data[6] == 'O' && data[7] == 'T') {
+            uint8_t ack[32] = {'O', 'K', 'B', 'O', 'O', 'T'};
+            raw_hid_send(ack, sizeof(ack));
+            wait_ms(50);
+            reset_keyboard();
+        } else if (data[4] == 'S' && data[5] == 'T' && data[6] == 'A' && data[7] == 'T') {
+            uint8_t resp[32] = {0};
+            resp[0]  = 'S';
+            resp[1]  = 'T';
+            resp[2]  = 'A';
+            resp[3]  = 'T';
+            resp[4]  = (uint8_t)(midi_rx_count & 0xFF);
+            resp[5]  = (uint8_t)((midi_rx_count >> 8) & 0xFF);
+            resp[6]  = midi_last_b0;
+            resp[7]  = midi_last_b1;
+            resp[8]  = midi_last_b2;
+            resp[9]  = key_signature;
+            resp[10] = (midi_device.pre_input_process_callback != NULL) ? 1 : 0;
+            resp[11] = (midi_device.input_catchall_callback != NULL) ? 1 : 0;
+            resp[12] = (uint8_t)current_mode;
+            resp[13] = current_system;
+            resp[14] = LOWER_OCTAVE_MODE ? 1 : 0;
+            resp[15] = drum_selected_pad;
+            resp[16] = drum_playhead_step;
+            resp[17] = drum_loaded_pads_mask;
+            resp[18] = (uint8_t)(drum_steps_mask & 0xFF);
+            resp[19] = (uint8_t)((drum_steps_mask >> 8) & 0xFF);
+            resp[20] = (uint8_t)((drum_steps_mask >> 16) & 0xFF);
+            resp[21] = (uint8_t)((drum_steps_mask >> 24) & 0xFF);
+            resp[22] = (uint8_t)(current_scale_mask & 0xFF);
+            resp[23] = (uint8_t)((current_scale_mask >> 8) & 0xFF);
+            resp[24] = (uint8_t)get_active_chord_map();
+            resp[25] = last_chord_index;
+            {
+                uint8_t nonzero = 0;
+                for (int ry = 0; ry < MATRIX_ROWS; ry++) {
+                    for (int rx = 2; rx < MATRIX_COLS; rx++) {
+                        if (chord_grid[ry][rx] != 0) nonzero++;
+                    }
+                }
+                resp[26] = nonzero;
+            }
+            resp[27] = prev_chord_index;
+            resp[28] = (uint8_t)markov_mode_from_scale_mask(current_scale_mask);
+            raw_hid_send(resp, sizeof(resp));
+        } else if (data[4] == 'S' && data[5] == 'Y' && data[6] == 'S' && data[7] <= 5) {
+            current_system     = data[7];
+            prev_chord_index   = 0;
+            last_chord_index   = 1;
+            risky_chord_played = false;
+            update_next_chords();
+            update_next_chord_leds();
+            uint8_t ack[32] = {'O', 'K', 'S', 'Y', current_system};
+            raw_hid_send(ack, sizeof(ack));
+        }
+    }
+}
+#endif
 
 
 
 void matrix_init_user(void) {
     initted = true;
-    // dprint("keyboard_post_init_user\n");
-    // dprint("matrix_init_user start\n");
-    midi_device_init(&midi_device);
+    // NOTE: Do NOT call midi_device_init(&midi_device) here!
+    // setup_midi() already ran in protocol_pre_init() and wired up usb_get_midi
+    // as pre_input_process_callback; calling midi_device_init() again wipes
+    // pre_input_process_callback to NULL and kills all USB MIDI input.
     rgb_matrix_enable();
     // xprintf("RGB Matrix initialized\n");
     setKeyLEDs(key_signature);
@@ -992,7 +1362,17 @@ void keyboard_pre_init_user(void) {
 }
 
 void keyboard_post_init_user(void) {
-        midi_register_catchall_callback(&midi_device, midi_receive_cc);
+    midi_register_catchall_callback(&midi_device, midi_receive_cc);
+    startup_timer = timer_read();
+    startup_resync_sent = false;
+}
+
+void housekeeping_task_user(void) {
+    if (!startup_resync_sent && timer_elapsed(startup_timer) > 1500) {
+        startup_resync_sent = true;
+        // Request initial state sync from Ableton Control Surface if connected
+        midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MODE, 0);
+    }
 }
 
 
@@ -1005,6 +1385,19 @@ struct ChordState {
 };
 
 struct ChordState chord_states[NUM_MIDI_KEYS];
+
+void stop_all_held_chords(void) {
+    for (int k = 0; k < NUM_MIDI_KEYS; k++) {
+        if (chord_states[k].note_count > 0) {
+            for (int i = 0; i < chord_states[k].note_count; i++) {
+                midi_send_noteoff(&midi_device, 0, chord_states[k].notes[i], 0);
+            }
+            chord_states[k].note_count = 0;
+        }
+    }
+    chord_button_held = false;
+    current_chord_keycode = 0;
+}
 
 // Add this helper function to compare note arrays
 bool contains_note(const uint8_t* notes, uint8_t note_count, uint8_t note) {
@@ -1032,13 +1425,22 @@ void find_keycode_position(uint16_t keycode, uint8_t *row, uint8_t *col) {
 // Add this function to calculate the new chord state without playing notes
 void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct ChordState* new_state) {
     new_state->note_count = 0;
-    
-    uint8_t chord_type = chord_grid[row][col];
-    
+
+    chord_map_kind_t map_kind = get_active_chord_map();
+    uint8_t chord_type = (map_kind != CHORD_MAP_NONE) ? chord_grid[row][col] : 0;
+    int8_t  mmode      = markov_mode_from_scale_mask(current_scale_mask);
+    uint8_t mgenre     = get_active_markov_genre();
+
     // Check for free diatonic chords if main chord grid is empty
     if (chord_type == 0 && ENABLE_FREE_DIATONIC_CHORDS) {
         uint8_t adjusted_note = relativeNotes[row][col];
-        chord_type = get_diatonic_chord_index(adjusted_note);
+        if (map_kind == CHORD_MAP_MAJOR) {
+            chord_type = get_diatonic_chord_index(adjusted_note);
+        } else if (map_kind == CHORD_MAP_MINOR) {
+            chord_type = get_diatonic_minor_chord_index(adjusted_note);
+        } else if (map_kind == CHORD_MAP_MARKOV && mmode >= 0) {
+            chord_type = get_diatonic_markov_chord_index(mgenre, (uint8_t)mmode, adjusted_note);
+        }
     }
     uint8_t base_note = keycode - MI_Cs3 + 60;
     
@@ -1053,20 +1455,58 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
     if (transposed_base > 127) transposed_base = 127;
     
     const int8_t (*chord_tones_to_use)[5];
-    if (sus4_active && sus4_button_held) {
-        chord_tones_to_use = chord_tones_sus4;
-    } else if (sus2_active && sus2_button_held) {
-        chord_tones_to_use = chord_tones_sus2;
-    } else {
-        chord_tones_to_use = chord_tones;
-    }
+    uint8_t tone_row = chord_type;
+    bool is_regular_chord = false;
 
-    bool is_regular_chord = (chord_type >= 1 && chord_type <= 7);
+    if (map_kind == CHORD_MAP_MARKOV && mmode >= 0) {
+        if (chord_type >= MARKOV_NUM_STATES) chord_type = 0;
+        if (chord_type == 0) {
+            chord_tones_to_use = chord_tones;  // row 0 = single note {0, -1...}
+            tone_row = 0;
+        } else {
+            uint8_t q = MARKOV_CHORDS[mgenre][mmode][chord_type].quality;
+            if (q >= 9) q = MQ_MAJ;
+            if (sus4_active && sus4_button_held) {
+                chord_tones_to_use = MARKOV_QUALITY_TONES_SUS4;
+            } else if (sus2_active && sus2_button_held) {
+                chord_tones_to_use = MARKOV_QUALITY_TONES_SUS2;
+            } else {
+                chord_tones_to_use = MARKOV_QUALITY_TONES;
+            }
+            tone_row = q;
+            is_regular_chord = (chord_type >= 1 && chord_type <= 7);
+        }
+    } else if (map_kind == CHORD_MAP_MINOR) {
+        if (chord_type >= MINOR_CHORD_COUNT) chord_type = 0;
+        if (sus4_active && sus4_button_held) {
+            chord_tones_to_use = minor_chord_tones_sus4;
+        } else if (sus2_active && sus2_button_held) {
+            chord_tones_to_use = minor_chord_tones_sus2;
+        } else {
+            chord_tones_to_use = minor_chord_tones;
+        }
+        tone_row = chord_type;
+        is_regular_chord = (chord_type >= 1 && chord_type <= 8);
+    } else {
+        if (sus4_active && sus4_button_held) {
+            chord_tones_to_use = chord_tones_sus4;
+        } else if (sus2_active && sus2_button_held) {
+            chord_tones_to_use = chord_tones_sus2;
+        } else {
+            chord_tones_to_use = chord_tones;
+        }
+        tone_row = chord_type;
+        is_regular_chord = (chord_type >= 1 && chord_type <= 7);
+    }
 
     for (int octave_offset = 0; octave_offset <= extra_octaves; octave_offset++) {
         for (int i = 0; i < 5; i++) {
-            int8_t interval = chord_tones_to_use[chord_type][i];
+            int8_t interval = chord_tones_to_use[tone_row][i];
             if (interval == -1) break;
+            // In Harmonic Minor Mugglin mode, bIII (chord_type 3) is augmented (bIII+: raised 5th = 8)
+            if (map_kind == CHORD_MAP_MINOR && chord_type == 3 && i == 2 && is_harmonic_minor_active()) {
+                interval = 8;
+            }
            
             int16_t note = transposed_base + interval + (octave_offset * 12);
             
@@ -1173,8 +1613,26 @@ bool process_midi_messages(uint16_t keycode, keyrecord_t *record) {
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     xprintf("process_record_user called: keycode = %u %d\n", keycode, midiR);
 
-    if (keycode >= MI_B1 && keycode <= MI_G4) {  
+    if (current_mode == MODE_DRUM_SEQUENCER) {
         if (record->event.pressed) {
+            uint8_t vis_row = mat_to_vis_row(record->event.key.row);
+            uint8_t vis_col = mat_to_vis_col(record->event.key.col);
+
+            if (vis_row < DRUM_SEQ_ROWS && vis_col < DRUM_SEQ_COLS) {
+                uint8_t step = (vis_row * DRUM_SEQ_COLS) + vis_col;
+                drum_steps_mask ^= (1UL << step);
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_ON, step);
+            } else if (vis_row == DRUM_SEQ_ROWS && vis_col < DRUM_SEQ_NUM_PADS) {
+                drum_selected_pad = vis_col;
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_DRUM_PAD, drum_selected_pad);
+            }
+        }
+        return false;
+    }
+
+    if (keycode >= MI_B1 && keycode <= MI_G4) {
+        chord_map_kind_t map_kind = get_active_chord_map();
+        if (record->event.pressed && map_kind != CHORD_MAP_NONE) {
             uint8_t y = record->event.key.row;
             uint8_t x = record->event.key.col;
             uint8_t chord_index = chord_grid[y][x];
@@ -1182,14 +1640,26 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             // Check for free diatonic chords if main chord grid is empty
             if (chord_index == 0 && ENABLE_FREE_DIATONIC_CHORDS) {
                 uint8_t adjusted_note = relativeNotes[y][x];
-                chord_index = get_diatonic_chord_index(adjusted_note);
+                if (map_kind == CHORD_MAP_MAJOR) {
+                    chord_index = get_diatonic_chord_index(adjusted_note);
+                } else if (map_kind == CHORD_MAP_MINOR) {
+                    chord_index = get_diatonic_minor_chord_index(adjusted_note);
+                } else if (map_kind == CHORD_MAP_MARKOV) {
+                    int8_t mmode = markov_mode_from_scale_mask(current_scale_mask);
+                    if (mmode >= 0) {
+                        chord_index = get_diatonic_markov_chord_index(get_active_markov_genre(), (uint8_t)mmode, adjusted_note);
+                    }
+                }
             }
             
-            if (chord_index != 0) { // If a valid chord index is found or the I chord is played
-                last_chord_index = chord_index;
+            if (chord_index != 0) { // If a valid chord index is found
+                if (chord_index != last_chord_index) {
+                    prev_chord_index = last_chord_index;
+                    last_chord_index = chord_index;
+                }
                 
-                // Check if this is a risky chord
-                bool is_risky_chord = (chord_index > 7);  // Assuming chords 1-7 are safe, and 8+ are risky
+                // Check if this is a risky chord (Major/Markov: >7, Minor Mugglin: >9)
+                bool is_risky_chord = (map_kind == CHORD_MAP_MINOR) ? (chord_index > MINOR_SAFE_MAX) : (chord_index > 7);
                 
                 if (is_risky_chord) {
                     risky_chord_played = true;
@@ -1253,9 +1723,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case SUS2_ENABLE:
     if (record->event.pressed) {
         if (risky_mode) {
-            // System down (decrease current_system)
+            // Genre / System down (decrease current_system)
             if (current_system > 0) {
                 current_system--;
+                prev_chord_index   = 0;
+                last_chord_index   = 1;
+                risky_chord_played = false;
             }
             update_next_chords();
             update_next_chord_leds();
@@ -1305,9 +1778,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 case SUS4_ENABLE:
     if (record->event.pressed) {
         if (risky_mode) {
-            // System up (increase current_system)
+            // Genre / System up (increase current_system)
             if (current_system < 5) {
                 current_system++;
+                prev_chord_index   = 0;
+                last_chord_index   = 1;
+                risky_chord_played = false;
             }
             update_next_chords();
             update_next_chord_leds();
@@ -1386,9 +1862,12 @@ case SUS4_ENABLE:
         case RANDOM_CC_0:
             {
                 if (record->event.pressed && risky_mode && LOWER_OCTAVE_MODE) {
-                    // System up when risky key held in layout 1
+                    // Genre / System up when risky key held in layout 1
                     if (current_system < 5) {
                         current_system++;
+                        prev_chord_index   = 0;
+                        last_chord_index   = 1;
+                        risky_chord_played = false;
                     }
                     update_next_chords();
                     update_next_chord_leds();
@@ -1405,9 +1884,12 @@ case SUS4_ENABLE:
             return false;
         case MI_Cs1:
             if (record->event.pressed && risky_mode && LOWER_OCTAVE_MODE) {
-                // System down when risky key held in layout 1
+                // Genre / System down when risky key held in layout 1
                 if (current_system > 0) {
                     current_system--;
+                    prev_chord_index   = 0;
+                    last_chord_index   = 1;
+                    risky_chord_played = false;
                 }
                 update_next_chords();
                 update_next_chord_leds();
