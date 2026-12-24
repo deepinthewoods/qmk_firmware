@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID75 4×6 Thermal Label (1:1 Key Pitch)</title>
+<title>ID75 4×6 Thermal Label (1:1 Square Keys)</title>
 <style>
   @page {
     size: 4in 6in;
@@ -44,37 +44,38 @@
     width: 101.6mm;
     height: 152.4mm;
     border: 1px dashed #000;
-    padding: 6mm 5mm;
+    padding: 4.5mm 2mm;
     background: #fff;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    align-items: center;
   }
 
   .top-row {
+    width: 97.6mm;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    gap: 5mm;
   }
 
-  /* Exact 1u Cherry MX vertical pitch: 5 rows x 19.05mm = 95.25mm (3.75 in) */
-  /* Single-line dashed grid using top+left borders on grid, right+bottom on cells */
+  /* Exact 1u Cherry MX square pitch: 19.05mm x 19.05mm (0.75in x 0.75in) */
+  /* Normal 2x5 = 38.10mm x 95.25mm | UJAM 3x5 = 57.15mm x 95.25mm | Gap = 2.35mm */
   .grid-2 {
-    width: 34mm;
+    width: 38.10mm;
     height: 95.25mm;
     display: grid;
-    grid-template-columns: repeat(2, 17mm);
+    grid-template-columns: repeat(2, 19.05mm);
     grid-template-rows: repeat(5, 19.05mm);
     border-top: 1px dashed #000;
     border-left: 1px dashed #000;
   }
 
   .grid-3 {
-    width: 51mm;
+    width: 57.15mm;
     height: 95.25mm;
     display: grid;
-    grid-template-columns: repeat(3, 17mm);
+    grid-template-columns: repeat(3, 19.05mm);
     grid-template-rows: repeat(5, 19.05mm);
     border-top: 1px dashed #000;
     border-left: 1px dashed #000;
@@ -85,46 +86,64 @@
     border-bottom: 1px dashed #000;
     background: #fff;
     color: #000;
-    padding: 1mm 0.5mm;
+    padding: 0.6mm;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     text-align: center;
-    line-height: 1.05;
+    line-height: 1;
+    overflow: hidden;
   }
 
+  /* Maximized fonts inside 19.05mm x 19.05mm square keys */
   .k .m {
-    font-size: 8.5pt;
+    font-size: 12.5pt;
     font-weight: 900;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
   }
 
-  .grid-3 .k .m {
-    font-size: 8pt;
+  .k.big .m {
+    font-size: 15pt;
+    letter-spacing: -0.5px;
+  }
+
+  .k.dual .m {
+    font-size: 11.5pt;
+    letter-spacing: -0.4px;
   }
 
   /* Solid square outline for RISKY-hold secondary functions */
   .k .s {
-    font-size: 6.5pt;
-    font-weight: 800;
+    font-size: 9.2pt;
+    font-weight: 900;
+    letter-spacing: -0.4px;
     margin-top: 1.2mm;
-    padding: 0.4mm 1mm;
-    border: 1.5px solid #000;
+    padding: 0.6mm 1.1mm;
+    border: 1.6px solid #000;
     background: #fff;
     color: #000;
+    white-space: nowrap;
   }
 
   /* RISKY key: solid square outline around label */
   .k.risky-key .m {
-    border: 1.8px solid #000;
-    padding: 1mm 1.2mm;
-    font-size: 7.5pt;
+    font-size: 10.5pt;
+    letter-spacing: -0.3px;
+    border: 2px solid #000;
+    padding: 1.6mm 1mm;
   }
 
   /* Bottom genre key as a clean dashed grid */
+  .bottom-wrap {
+    width: 97.6mm;
+  }
+
   .genre-grid {
-    font-size: 8pt;
-    font-weight: 800;
+    font-size: 10.5pt;
+    font-weight: 900;
+    letter-spacing: -0.3px;
     display: grid;
     grid-template-columns: 1fr 1fr;
     border-top: 1px dashed #000;
@@ -134,13 +153,14 @@
   .genre-grid span {
     border-right: 1px dashed #000;
     border-bottom: 1px dashed #000;
-    padding: 1.8mm 2.2mm;
+    padding: 2mm 2mm;
+    white-space: nowrap;
   }
 
   .foot {
     margin-top: 2mm;
-    font-size: 7.2pt;
-    font-weight: 700;
+    font-size: 8.8pt;
+    font-weight: 800;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -148,9 +168,9 @@
 
   .box-icon {
     display: inline-block;
-    border: 1.5px solid #000;
-    padding: 0 1mm;
-    font-weight: 800;
+    border: 1.6px solid #000;
+    padding: 0.2mm 1.2mm;
+    font-weight: 900;
   }
 
   @media print {
@@ -163,67 +183,67 @@
 <body>
 
 <div class="toolbar">
-  <span><strong>4×6 in Thermal Label</strong> — Print at <strong>100% scale</strong> (5 rows = 95.25 mm / 3.75 in exact 1u key pitch)</span>
+  <span><strong>4×6 in Thermal Label</strong> — Print at <strong>100% scale</strong> (each key = exact 19.05 × 19.05 mm 1u square)</span>
   <button onclick="window.print()">Print</button>
 </div>
 
 <div class="sheet">
   <div class="top-row">
-    <!-- NORMAL RIGHT 2 COLUMNS (exact 5-key height = 95.25mm) -->
+    <!-- NORMAL RIGHT 2 COLUMNS (exact 38.10mm x 95.25mm) -->
     <div class="grid-2">
-      <div class="k"><div class="m">KEY +</div></div>
+      <div class="k"><div class="m">KEY+</div></div>
       <div class="k risky-key"><div class="m">RISKY</div></div>
 
-      <div class="k"><div class="m">KEY −</div></div>
-      <div class="k"><div class="m">SUS2</div><div class="s">GEN −</div></div>
+      <div class="k"><div class="m">KEY−</div></div>
+      <div class="k dual"><div class="m">SUS2</div><div class="s">GEN−</div></div>
 
-      <div class="k"><div class="m">3rd</div></div>
-      <div class="k"><div class="m">SUS4</div><div class="s">GEN +</div></div>
+      <div class="k big"><div class="m">3rd</div></div>
+      <div class="k dual"><div class="m">SUS4</div><div class="s">GEN+</div></div>
 
-      <div class="k"><div class="m">5th</div></div>
-      <div class="k"><div class="m">OCT +</div><div class="s">EXT +</div></div>
+      <div class="k big"><div class="m">5th</div></div>
+      <div class="k dual"><div class="m">OCT+</div><div class="s">EXT+</div></div>
 
-      <div class="k"><div class="m">7th</div></div>
-      <div class="k"><div class="m">OCT −</div><div class="s">EXT −</div></div>
+      <div class="k big"><div class="m">7th</div></div>
+      <div class="k dual"><div class="m">OCT−</div><div class="s">EXT−</div></div>
     </div>
 
-    <!-- UJAM RIGHT 3 COLUMNS (exact 5-key height = 95.25mm) -->
+    <!-- UJAM RIGHT 3 COLUMNS (exact 57.15mm x 95.25mm) -->
     <div class="grid-3">
-      <div class="k"><div class="m">RND 1</div><div class="s">+4 CC</div></div>
-      <div class="k"><div class="m">RND 0</div><div class="s">GEN +</div></div>
+      <div class="k dual"><div class="m">RND1</div><div class="s">+4CC</div></div>
+      <div class="k dual"><div class="m">RND0</div><div class="s">GEN+</div></div>
       <div class="k risky-key"><div class="m">RISKY</div></div>
 
-      <div class="k"><div class="m">PHR 1</div></div>
-      <div class="k"><div class="m">PHR 2</div><div class="s">GEN −</div></div>
-      <div class="k"><div class="m">ADD 1</div></div>
+      <div class="k"><div class="m">PHR1</div></div>
+      <div class="k dual"><div class="m">PHR2</div><div class="s">GEN−</div></div>
+      <div class="k"><div class="m">ADD1</div></div>
 
-      <div class="k"><div class="m">PHR 3</div></div>
-      <div class="k"><div class="m">PHR 4</div></div>
-      <div class="k"><div class="m">ADD 2</div></div>
+      <div class="k"><div class="m">PHR3</div></div>
+      <div class="k"><div class="m">PHR4</div></div>
+      <div class="k"><div class="m">ADD2</div></div>
 
-      <div class="k"><div class="m">PHR 5</div></div>
-      <div class="k"><div class="m">PHR 6</div></div>
-      <div class="k"><div class="m">ADD 3</div></div>
+      <div class="k"><div class="m">PHR5</div></div>
+      <div class="k"><div class="m">PHR6</div></div>
+      <div class="k"><div class="m">ADD3</div></div>
 
       <div class="k"><div class="m">STOP</div></div>
-      <div class="k"><div class="m">END</div><div class="s">BANK</div></div>
-      <div class="k"><div class="m">ADD 4</div></div>
+      <div class="k dual"><div class="m">END</div><div class="s">BANK</div></div>
+      <div class="k"><div class="m">ADD4</div></div>
     </div>
   </div>
 
   <!-- BOTTOM GENRE COLORS (dashed grid) -->
-  <div>
+  <div class="bottom-wrap">
     <div class="genre-grid">
       <span>0 Red — Mugglin</span>
       <span>3 Green — Jazz</span>
       <span>1 Orange — Pop</span>
       <span>4 Cyan — Classical</span>
       <span>2 Yellow — Rock</span>
-      <span>5 Blue — All Chords</span>
+      <span>5 Blue — All</span>
     </div>
     <div class="foot">
       <span><span class="box-icon">BOX</span> = hold RISKY</span>
-      <span>Drums: 8×4 steps • 1–8 pads</span>
+      <span>Drums: 8×4 • 1–8</span>
     </div>
   </div>
 </div>
