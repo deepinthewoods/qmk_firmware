@@ -45,6 +45,8 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
+#define ABLETON_CC_SAMPLE_SLOT  96   // Bidirectional: 0..24 sample key in 5x5 grid (127 = none)
+#define ABLETON_CC_SAMPLE_COLOR 97   // Ableton -> ID75: 0 = default cyan-white, 1..127 = HSV hue for selected sample key
 #define ABLETON_CC_DRUM_VOL     98   // Bidirectional: 0..6 selected drum pad volume [MUTE,-18,-12,-6,-3,0dB,+3dB]
 #define ABLETON_CC_SCALE_LO     99   // Ableton -> ID75: 6-bit mask for scale intervals 0..5
 #define ABLETON_CC_SCALE_HI     100  // Ableton -> ID75: 6-bit mask for scale intervals 6..11
@@ -114,6 +116,10 @@ static int8_t get_scale_family_index(uint16_t mask) {
 #define DRUM_PLAYHEAD_STOPPED   127
 #define DRUM_SLIDER_START_COL   8
 #define DRUM_SLIDER_COLS        7
+#define DRUM_SAMPLE_START_COL   10
+#define DRUM_SAMPLE_COLS        5
+#define DRUM_SAMPLE_ROWS        5
+#define DRUM_SAMPLE_NONE        127
 #define DRUM_TIMING_CENTER_DEF  64
 #define DRUM_VEL_DEF            3   // 100 (Ableton default)
 #define DRUM_PROB_DEF           6   // 100%
@@ -144,11 +150,13 @@ static uint8_t       drum_step_timing_cc[DRUM_SEQ_STEPS];
 static uint8_t       drum_step_vel[DRUM_SEQ_STEPS];
 static uint8_t       drum_step_prob[DRUM_SEQ_STEPS];
 static uint8_t       drum_step_vel_dev[DRUM_SEQ_STEPS];
-static uint8_t       drum_pad_vol[DRUM_SEQ_NUM_PADS] = {5, 5, 5, 5, 5, 5, 5, 5};
-static uint8_t       drum_def_timing_cc    = DRUM_TIMING_CENTER_DEF;
-static uint8_t       drum_def_vel          = DRUM_VEL_DEF;
-static uint8_t       drum_def_prob         = DRUM_PROB_DEF;
-static uint8_t       drum_def_vel_dev      = DRUM_VEL_DEV_DEF;
+static uint8_t       drum_pad_vol[DRUM_SEQ_NUM_PADS]         = {5, 5, 5, 5, 5, 5, 5, 5};
+static uint8_t       drum_pad_def_timing_cc[DRUM_SEQ_NUM_PADS] = {64, 64, 64, 64, 64, 64, 64, 64};
+static uint8_t       drum_pad_def_vel[DRUM_SEQ_NUM_PADS]       = {3, 3, 3, 3, 3, 3, 3, 3};
+static uint8_t       drum_pad_def_prob[DRUM_SEQ_NUM_PADS]      = {6, 6, 6, 6, 6, 6, 6, 6};
+static uint8_t       drum_pad_def_vel_dev[DRUM_SEQ_NUM_PADS]   = {0, 0, 0, 0, 0, 0, 0, 0};
+static uint8_t       drum_pad_sample_slot[DRUM_SEQ_NUM_PADS]   = {127, 127, 127, 127, 127, 127, 127, 127};
+static uint8_t       drum_pad_sample_color[DRUM_SEQ_NUM_PADS]  = {0, 0, 0, 0, 0, 0, 0, 0};
 static int8_t        drum_held_step        = -1;
 static bool          drum_held_step_was_on = false;
 static bool          drum_held_step_edited = false;
@@ -1122,40 +1130,68 @@ static void update_drum_sequencer_leds(void) {
         }
     }
 
-    // Right 7 columns (vis_col 8..14): P-lock / brush sliders
-    //   Row 0: Micro-timing (-3 early .. 0 grid .. +3 late; re-tap selected = random within range)
-    //   Row 1: Velocity (25 .. 127)
-    //   Row 2: Probability (15% .. 100%)
-    //   Row 3: Velocity Humanization / Deviation (+/-0 .. +/-64)
-    bool editing = (drum_held_step >= 0 || drum_held_pad >= 0);
-    uint8_t t_cc  = (drum_held_step >= 0) ? drum_step_timing_cc[(uint8_t)drum_held_step] : drum_def_timing_cc;
-    uint8_t v_lv  = (drum_held_step >= 0) ? drum_step_vel[(uint8_t)drum_held_step]       : drum_def_vel;
-    uint8_t p_lv  = (drum_held_step >= 0) ? drum_step_prob[(uint8_t)drum_held_step]      : drum_def_prob;
-    uint8_t vd_lv = (drum_held_step >= 0) ? drum_step_vel_dev[(uint8_t)drum_held_step]   : drum_def_vel_dev;
+    // Right side (vis_col 8..14):
+    //   - While holding a step (0..31) or drum pad (0..7): show full 7x5 P-lock & Volume sliders
+    //   - While idle (nothing held): show rightmost 5x5 Sample Selector (cols 10..14)
+    //     outlined in 25% white, with active sample key colored by Ableton (CC 96 / CC 97).
+    uint8_t cur_pad = (drum_selected_pad < DRUM_SEQ_NUM_PADS) ? drum_selected_pad : 0;
+    bool    editing = (drum_held_step >= 0 || drum_held_pad >= 0);
+
+    if (!editing) {
+        uint8_t active_slot  = drum_pad_sample_slot[cur_pad];
+        uint8_t active_color = drum_pad_sample_color[cur_pad];
+
+        for (uint8_t sr = 0; sr < DRUM_SAMPLE_ROWS; sr++) {
+            for (uint8_t sc = 0; sc < DRUM_SAMPLE_COLS; sc++) {
+                uint8_t col  = DRUM_SAMPLE_START_COL + sc;
+                uint8_t slot = (sr * DRUM_SAMPLE_COLS) + sc;
+                bool    is_border = (sr == 0 || sr == (DRUM_SAMPLE_ROWS - 1) ||
+                                     sc == 0 || sc == (DRUM_SAMPLE_COLS - 1));
+
+                if (active_slot < (DRUM_SAMPLE_ROWS * DRUM_SAMPLE_COLS) && slot == active_slot) {
+                    if (active_color == 0) {
+                        set_vis_led_rgb(col, sr, 100, 220, 255);  // Default bright cyan-white
+                    } else {
+                        HSV hsv = { (uint8_t)(((uint16_t)(active_color - 1) * 255U) / 126U), 255, 255 };
+                        RGB rgb = hsv_to_rgb(hsv);
+                        set_vis_led_rgb(col, sr, rgb.r, rgb.g, rgb.b);
+                    }
+                } else if (is_border) {
+                    set_vis_led_rgb(col, sr, 64, 64, 64);  // 25% brightness white outline
+                }
+            }
+        }
+        return;
+    }
+
+    // Held step or held drum pad: display full-brightness 7x5 P-lock & Volume sliders
+    uint8_t t_cc   = (drum_held_step >= 0) ? drum_step_timing_cc[(uint8_t)drum_held_step] : drum_pad_def_timing_cc[cur_pad];
+    uint8_t v_lv   = (drum_held_step >= 0) ? drum_step_vel[(uint8_t)drum_held_step]       : drum_pad_def_vel[cur_pad];
+    uint8_t p_lv   = (drum_held_step >= 0) ? drum_step_prob[(uint8_t)drum_held_step]      : drum_pad_def_prob[cur_pad];
+    uint8_t vd_lv  = (drum_held_step >= 0) ? drum_step_vel_dev[(uint8_t)drum_held_step]   : drum_pad_def_vel_dev[cur_pad];
+    uint8_t vol_lv = drum_pad_vol[cur_pad];
 
     uint8_t t_bucket  = drum_timing_bucket(t_cc);
     bool    t_is_rand = (t_cc != drum_timing_bucket_center(t_bucket));
-    uint8_t dim_div   = editing ? 1 : 3;
 
     // Row 0: Micro-timing bipolar bar
     for (uint8_t i = 0; i < DRUM_SLIDER_COLS; i++) {
         uint8_t col = DRUM_SLIDER_START_COL + i;
         if (i == t_bucket) {
             if (t_is_rand) {
-                // Randomized within bucket: vivid magenta-white tint so user sees jitter is active
-                if (i < 3)      set_vis_led_rgb(col, 0, 120 / dim_div, 255 / dim_div, 220 / dim_div);
-                else if (i > 3) set_vis_led_rgb(col, 0, 255 / dim_div, 180 / dim_div, 70 / dim_div);
-                else            set_vis_led_rgb(col, 0, 220 / dim_div, 160 / dim_div, 255 / dim_div);
+                if (i < 3)      set_vis_led_rgb(col, 0, 120, 255, 220);
+                else if (i > 3) set_vis_led_rgb(col, 0, 255, 180, 70);
+                else            set_vis_led_rgb(col, 0, 220, 160, 255);
             } else {
-                if (i < 3)      set_vis_led_rgb(col, 0, 0, 200 / dim_div, 255 / dim_div);        // Early: cyan
-                else if (i > 3) set_vis_led_rgb(col, 0, 255 / dim_div, 90 / dim_div, 0);         // Late: orange
-                else            set_vis_led_rgb(col, 0, 220 / dim_div, 255 / dim_div, 220 / dim_div); // Grid: white
+                if (i < 3)      set_vis_led_rgb(col, 0, 0, 200, 255);    // Early: cyan
+                else if (i > 3) set_vis_led_rgb(col, 0, 255, 90, 0);     // Late: orange
+                else            set_vis_led_rgb(col, 0, 220, 255, 220);  // Grid: white
             }
         } else if (i == 3) {
-            set_vis_led_rgb(col, 0, 18, 28, 18);  // Subtle center-grid anchor
+            set_vis_led_rgb(col, 0, 22, 34, 22);  // Subtle center-grid anchor
         } else if ((t_bucket < 3 && i > t_bucket && i < 3) || (t_bucket > 3 && i > 3 && i < t_bucket)) {
-            if (t_bucket < 3) set_vis_led_rgb(col, 0, 0, 35 / dim_div, 55 / dim_div);
-            else              set_vis_led_rgb(col, 0, 55 / dim_div, 20 / dim_div, 0);
+            if (t_bucket < 3) set_vis_led_rgb(col, 0, 0, 45, 65);
+            else              set_vis_led_rgb(col, 0, 65, 24, 0);
         }
     }
 
@@ -1172,7 +1208,7 @@ static void update_drum_sequencer_leds(void) {
     for (uint8_t i = 0; i < DRUM_SLIDER_COLS; i++) {
         uint8_t col = DRUM_SLIDER_START_COL + i;
         if (i <= v_lv) {
-            uint8_t scale = (i == v_lv) ? dim_div : (uint8_t)(dim_div * 3);
+            uint8_t scale = (i == v_lv) ? 1 : 3;
             set_vis_led_rgb(col, 1, VEL_COLORS[i][0] / scale, VEL_COLORS[i][1] / scale, VEL_COLORS[i][2] / scale);
         }
     }
@@ -1181,26 +1217,25 @@ static void update_drum_sequencer_leds(void) {
     for (uint8_t i = 0; i < DRUM_SLIDER_COLS; i++) {
         uint8_t col = DRUM_SLIDER_START_COL + i;
         if (i <= p_lv) {
-            uint8_t scale = (i == p_lv) ? dim_div : (uint8_t)(dim_div * 3);
+            uint8_t scale = (i == p_lv) ? 1 : 3;
             set_vis_led_rgb(col, 2, (160 + i * 15) / scale, (20 + i * 12) / scale, 255 / scale);
         }
     }
 
-    // Row 3: Velocity Humanization / Deviation 7-LED meter (0 = dim anchor, 1..6 = teal/gold meter)
+    // Row 3: Velocity Humanization / Deviation 7-LED meter
     for (uint8_t i = 0; i < DRUM_SLIDER_COLS; i++) {
         uint8_t col = DRUM_SLIDER_START_COL + i;
         if (i == 0 && vd_lv == 0) {
-            set_vis_led_rgb(col, 3, 24 / dim_div, 40 / dim_div, 40 / dim_div);
+            set_vis_led_rgb(col, 3, 30, 50, 50);
         } else if (i <= vd_lv) {
-            uint8_t scale = (i == vd_lv) ? dim_div : (uint8_t)(dim_div * 3);
+            uint8_t scale = (i == vd_lv) ? 1 : 3;
             set_vis_led_rgb(col, 3, (i * 38) / scale, (220 - i * 12) / scale, (180 - i * 25) / scale);
         }
     }
 
     // Row 4: Selected Drum Pad Volume (0=MUTE, 1=-18, 2=-12, 3=-6, 4=-3, 5=0dB, 6=+3dB)
-    uint8_t vol_lv = (drum_selected_pad < DRUM_SEQ_NUM_PADS) ? drum_pad_vol[drum_selected_pad] : DRUM_VOL_DEF;
     static const uint8_t VOL_COLORS[7][3] = {
-        {180,   0,   0},  // 0: MUTE (red)
+        {200,   0,   0},  // 0: MUTE (red)
         {  0, 120,  60},  // 1: -18 dB
         {  0, 175,  60},  // 2: -12 dB
         { 20, 220,  40},  // 3: -6 dB
@@ -1554,6 +1589,17 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
         uint8_t val = byte2 & 0x7F;
 
         switch (cc) {
+            case ABLETON_CC_SAMPLE_SLOT:
+                if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
+                    drum_pad_sample_slot[drum_selected_pad] =
+                        (val < (DRUM_SAMPLE_ROWS * DRUM_SAMPLE_COLS)) ? val : DRUM_SAMPLE_NONE;
+                }
+                break;
+            case ABLETON_CC_SAMPLE_COLOR:
+                if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
+                    drum_pad_sample_color[drum_selected_pad] = val;
+                }
+                break;
             case ABLETON_CC_DRUM_VOL:
                 if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
                     drum_pad_vol[drum_selected_pad] = (val > 6) ? 6 : val;
@@ -2078,22 +2124,25 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 drum_held_step_timer  = timer_read();
 
                 if (!was_on) {
-                    // Turning an empty step ON immediately with current brush defaults
+                    // Turning an empty step ON immediately with this drum pad's current defaults
+                    uint8_t pad = (drum_selected_pad < DRUM_SEQ_NUM_PADS) ? drum_selected_pad : 0;
+                    uint8_t dt  = drum_pad_def_timing_cc[pad];
+                    uint8_t dv  = drum_pad_def_vel[pad];
+                    uint8_t dp  = drum_pad_def_prob[pad];
+                    uint8_t dvd = drum_pad_def_vel_dev[pad];
                     drum_steps_mask |= (1UL << step);
-                    drum_step_timing_cc[step] = drum_def_timing_cc;
-                    drum_step_vel[step]       = drum_def_vel;
-                    drum_step_prob[step]      = drum_def_prob;
-                    drum_step_vel_dev[step]   = drum_def_vel_dev;
+                    drum_step_timing_cc[step] = dt;
+                    drum_step_vel[step]       = dv;
+                    drum_step_prob[step]      = dp;
+                    drum_step_vel_dev[step]   = dvd;
                     midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_ON, step);
-                    if (drum_def_timing_cc != DRUM_TIMING_CENTER_DEF ||
-                        drum_def_vel       != DRUM_VEL_DEF ||
-                        drum_def_prob      != DRUM_PROB_DEF ||
-                        drum_def_vel_dev   != DRUM_VEL_DEV_DEF) {
+                    if (dt != DRUM_TIMING_CENTER_DEF || dv != DRUM_VEL_DEF ||
+                        dp != DRUM_PROB_DEF || dvd != DRUM_VEL_DEV_DEF) {
                         midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_SELECT, step);
-                        if (drum_def_timing_cc != DRUM_TIMING_CENTER_DEF) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_TIMING, drum_def_timing_cc);
-                        if (drum_def_vel       != DRUM_VEL_DEF)           midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_VEL, drum_def_vel);
-                        if (drum_def_prob      != DRUM_PROB_DEF)          midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_PROB, drum_def_prob);
-                        if (drum_def_vel_dev   != DRUM_VEL_DEV_DEF)       midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_VEL_DEV, drum_def_vel_dev);
+                        if (dt  != DRUM_TIMING_CENTER_DEF) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_TIMING, dt);
+                        if (dv  != DRUM_VEL_DEF)           midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_VEL, dv);
+                        if (dp  != DRUM_PROB_DEF)          midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_PROB, dp);
+                        if (dvd != DRUM_VEL_DEV_DEF)       midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_STEP_VEL_DEV, dvd);
                     }
                 }
             } else {
@@ -2128,6 +2177,19 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
         } else if (vis_col >= DRUM_SLIDER_START_COL && vis_col < (DRUM_SLIDER_START_COL + DRUM_SLIDER_COLS) && vis_row <= 4) {
             if (record->event.pressed) {
+                uint8_t cur_pad = (drum_selected_pad < DRUM_SEQ_NUM_PADS) ? drum_selected_pad : 0;
+
+                // Idle (no step and no drum pad held): rightmost 5x5 (cols 10..14) is Sample Selector
+                if (drum_held_step < 0 && drum_held_pad < 0) {
+                    if (vis_col >= DRUM_SAMPLE_START_COL && vis_col < (DRUM_SAMPLE_START_COL + DRUM_SAMPLE_COLS)) {
+                        uint8_t slot = (vis_row * DRUM_SAMPLE_COLS) + (vis_col - DRUM_SAMPLE_START_COL);
+                        drum_pad_sample_slot[cur_pad] = slot;
+                        midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_SAMPLE_SLOT, slot);
+                    }
+                    return false;
+                }
+
+                // Holding a step or drum pad: full 7x5 (cols 8..14) edits P-locks & Volume
                 uint8_t idx = vis_col - DRUM_SLIDER_START_COL;  // 0..6
                 if (vis_row == 0) {
                     // Row 0: Micro-timing (-3 .. 0 .. +3); re-tapping selected key randomizes within that key's range
@@ -2141,10 +2203,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         drum_held_step_edited  = true;
                         drum_send_step_param(s, ABLETON_CC_STEP_TIMING, new_cc);
                     } else if (drum_held_pad >= 0) {
-                        bool re_tap = (drum_timing_bucket(drum_def_timing_cc) == idx);
+                        bool re_tap = (drum_timing_bucket(drum_pad_def_timing_cc[cur_pad]) == idx);
                         if (re_tap) {
-                            // Give every active step on this drum its own random timing in bucket idx
-                            drum_def_timing_cc = drum_timing_random_in_bucket(idx, drum_def_timing_cc);
+                            drum_pad_def_timing_cc[cur_pad] = drum_timing_random_in_bucket(idx, drum_pad_def_timing_cc[cur_pad]);
                             for (uint8_t s = 0; s < DRUM_SEQ_STEPS; s++) {
                                 if (drum_steps_mask & (1UL << s)) {
                                     uint8_t rcc = drum_timing_random_in_bucket(idx, drum_step_timing_cc[s]);
@@ -2154,7 +2215,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                             }
                         } else {
                             uint8_t c_cc = drum_timing_bucket_center(idx);
-                            drum_def_timing_cc = c_cc;
+                            drum_pad_def_timing_cc[cur_pad] = c_cc;
                             for (uint8_t s = 0; s < DRUM_SEQ_STEPS; s++) {
                                 if (drum_steps_mask & (1UL << s)) {
                                     drum_step_timing_cc[s] = c_cc;
@@ -2162,10 +2223,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                             }
                             drum_send_step_param(DRUM_STEP_SELECT_ALL, ABLETON_CC_STEP_TIMING, c_cc);
                         }
-                    } else {
-                        drum_def_timing_cc = (drum_timing_bucket(drum_def_timing_cc) == idx)
-                            ? drum_timing_random_in_bucket(idx, drum_def_timing_cc)
-                            : drum_timing_bucket_center(idx);
                     }
                 } else if (vis_row == 1) {
                     // Row 1: Velocity (0..6)
@@ -2175,13 +2232,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         drum_held_step_edited = true;
                         drum_send_step_param(s, ABLETON_CC_STEP_VEL, idx);
                     } else if (drum_held_pad >= 0) {
-                        drum_def_vel = idx;
+                        drum_pad_def_vel[cur_pad] = idx;
                         for (uint8_t s = 0; s < DRUM_SEQ_STEPS; s++) {
                             if (drum_steps_mask & (1UL << s)) drum_step_vel[s] = idx;
                         }
                         drum_send_step_param(DRUM_STEP_SELECT_ALL, ABLETON_CC_STEP_VEL, idx);
-                    } else {
-                        drum_def_vel = idx;
                     }
                 } else if (vis_row == 2) {
                     // Row 2: Probability (0..6)
@@ -2191,13 +2246,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         drum_held_step_edited = true;
                         drum_send_step_param(s, ABLETON_CC_STEP_PROB, idx);
                     } else if (drum_held_pad >= 0) {
-                        drum_def_prob = idx;
+                        drum_pad_def_prob[cur_pad] = idx;
                         for (uint8_t s = 0; s < DRUM_SEQ_STEPS; s++) {
                             if (drum_steps_mask & (1UL << s)) drum_step_prob[s] = idx;
                         }
                         drum_send_step_param(DRUM_STEP_SELECT_ALL, ABLETON_CC_STEP_PROB, idx);
-                    } else {
-                        drum_def_prob = idx;
                     }
                 } else if (vis_row == 3) {
                     // Row 3: Velocity Humanization / Deviation (0..6)
@@ -2207,19 +2260,15 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         drum_held_step_edited = true;
                         drum_send_step_param(s, ABLETON_CC_STEP_VEL_DEV, idx);
                     } else if (drum_held_pad >= 0) {
-                        drum_def_vel_dev = idx;
+                        drum_pad_def_vel_dev[cur_pad] = idx;
                         for (uint8_t s = 0; s < DRUM_SEQ_STEPS; s++) {
                             if (drum_steps_mask & (1UL << s)) drum_step_vel_dev[s] = idx;
                         }
                         drum_send_step_param(DRUM_STEP_SELECT_ALL, ABLETON_CC_STEP_VEL_DEV, idx);
-                    } else {
-                        drum_def_vel_dev = idx;
                     }
                 } else if (vis_row == 4) {
                     // Row 4: Selected Drum Pad Volume (0=MUTE .. 5=0dB .. 6=+3dB)
-                    if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
-                        drum_pad_vol[drum_selected_pad] = idx;
-                    }
+                    drum_pad_vol[cur_pad] = idx;
                     midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_DRUM_VOL, idx);
                 }
             }
