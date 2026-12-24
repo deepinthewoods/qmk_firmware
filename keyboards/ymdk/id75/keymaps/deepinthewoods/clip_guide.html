@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ID75 Clip Launcher 4×6 Thermal Label (1:1 Square Keys)</title>
+<style>
+  @page {
+    size: 4in 6in;
+    margin: 0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #fff;
+    color: #000;
+    padding: 8px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .toolbar {
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    border: 1.5px solid #000;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .toolbar button {
+    background: #fff;
+    color: #000;
+    border: 2px solid #000;
+    padding: 4px 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* Exact 4x6 in thermal sheet (101.6mm x 152.4mm), no outer border */
+  .sheet {
+    width: 101.6mm;
+    height: 152.4mm;
+    padding: 4mm 2mm;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  /* Right-hand 3x5 Clip Launcher special keys — exact 1u square pitch: 19.05mm x 19.05mm */
+  /* Total size: 57.15mm x 95.25mm */
+  .grid-3 {
+    width: 57.15mm;
+    height: 95.25mm;
+    display: grid;
+    grid-template-columns: repeat(3, 19.05mm);
+    grid-template-rows: repeat(5, 19.05mm);
+    border-top: 0.5pt solid #000;
+    border-left: 0.5pt solid #000;
+  }
+
+  .k {
+    border-right: 0.5pt solid #000;
+    border-bottom: 0.5pt solid #000;
+    background: #fff;
+    color: #000;
+    padding: 0.8mm 0.25mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    line-height: 1.05;
+    gap: 0.8mm;
+    overflow: hidden;
+  }
+
+  .k .u {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 8.5pt;
+    font-weight: 400;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+  }
+
+  .k .m {
+    font-size: 11.5pt;
+    font-weight: 900;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
+  }
+
+  .k.arrow .m {
+    font-size: 16pt;
+    letter-spacing: 0;
+  }
+
+  /* Hold modifiers get crisp solid square outline */
+  .k.hold .m {
+    font-size: 11pt;
+    border: 1.5px solid #000;
+    padding: 0.6mm 0.9mm;
+  }
+
+  .k.two-line .m {
+    font-size: 10.5pt;
+    line-height: 1.05;
+  }
+
+  @media print {
+    body { padding: 0; }
+    .toolbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span><strong>4×6 in Thermal Label (Clip Launcher 3×5)</strong> — Print at <strong>100% scale</strong> (19.05 × 19.05 mm 1u keys)</span>
+  <button onclick="window.print()">Print</button>
+</div>
+
+<div class="sheet">
+  <div class="grid-3">
+    <!-- Row 0 -->
+    <div class="k arrow"><div class="m">▲</div></div>
+    <div class="k arrow"><div class="m">▼</div></div>
+    <div class="k"><div class="u">SCENE</div><div class="m">1</div></div>
+
+    <!-- Row 1 -->
+    <div class="k arrow"><div class="m">◀</div></div>
+    <div class="k arrow"><div class="m">▶</div></div>
+    <div class="k"><div class="u">SCENE</div><div class="m">2</div></div>
+
+    <!-- Row 2 -->
+    <div class="k"><div class="m">PLAY</div></div>
+    <div class="k"><div class="m">REC</div></div>
+    <div class="k"><div class="u">SCENE</div><div class="m">3</div></div>
+
+    <!-- Row 3 -->
+    <div class="k hold"><div class="m">MUTE</div></div>
+    <div class="k hold"><div class="m">SOLO</div></div>
+    <div class="k"><div class="u">SCENE</div><div class="m">4</div></div>
+
+    <!-- Row 4 -->
+    <div class="k hold"><div class="m">ARM</div></div>
+    <div class="k hold"><div class="m">SEL</div></div>
+    <div class="k two-line"><div class="m">STOP<br>ALL</div></div>
+  </div>
+</div>
+
+</body>
+</html>

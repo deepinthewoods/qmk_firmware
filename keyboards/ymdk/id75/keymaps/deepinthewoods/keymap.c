@@ -45,6 +45,15 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
+#define ABLETON_CC_TRANSPORT    79   // Ableton -> ID75: bit0=is_playing, bit1=session_record
+#define ABLETON_CC_CLIP_INDEX   80   // Bidirectional: 0..47 clip (row*12+col) | Ableton->ID75: 48..51 scene, 52..63 track
+#define ABLETON_CC_CLIP_STATE   81   // Ableton -> ID75: 0=empty,1=stopped,2=playing,3=queued,4=rec,5=rec_queued,127=clear all
+#define ABLETON_CC_CLIP_COLOR   82   // Ableton -> ID75: 0=default, 1..127=HSV hue for target in CC 80
+#define ABLETON_CC_CLIP_SCENE   83   // ID75 -> Ableton: 0..3 fire scene row 0..3
+#define ABLETON_CC_CLIP_TRK_ACT 84   // ID75 -> Ableton: act*12+col (0=STOP,1=MUTE,2=SOLO,3=ARM,4=SELECT)
+#define ABLETON_CC_CLIP_NAV     85   // ID75 -> Ableton: 0=Up,1=Down,2=Left,3=Right,4=Play/Stop,5=Rec,6=StopAll
+#define ABLETON_CC_CLIP_FLG_LO  86   // Ableton -> ID75: bits 0..6 for tracks 0..6 of next CC 87 flag mask
+#define ABLETON_CC_CLIP_FLG_HI  87   // Ableton -> ID75: bits 0..4 = tracks 7..11, bits 5..6 = type (0=Mute,1=Solo,2=Arm,3=Playing)
 #define ABLETON_CC_DRUM_BARS    88   // ID75->Ableton: 0=bar-, 127=bar+ | Ableton->ID75: active bar count (1..8)
 #define ABLETON_CC_DRUM_CLIP    89   // ID75->Ableton: 0=clip-, 127=clip+ | Ableton->ID75: 0=none, 1..127=clip color hue
 #define ABLETON_CC_DRUM_BANK    90   // Bidirectional: 0=Page 1 (pads 1-8), 1=Page 2 (pads 9-16)
@@ -141,6 +150,10 @@ static int8_t get_scale_family_index(uint16_t mask) {
 #define DRUM_STEP_SELECT_ALL    127
 #define DRUM_HOLD_INSPECT_MS    300
 
+#define CLIP_GRID_COLS          12
+#define CLIP_GRID_ROWS          4
+#define CLIP_GRID_COUNT         (CLIP_GRID_COLS * CLIP_GRID_ROWS)
+
 #define NUM_MIDI_KEYS 65
 
 // Uses QMK's global `midi_device` from qmk_midi.h (initialized by setup_midi())
@@ -149,6 +162,7 @@ typedef enum {
     MODE_NORMAL = 0,
     MODE_UJAM = 1,
     MODE_DRUM_SEQUENCER = 2,
+    MODE_CLIP_LAUNCHER = 3,
 } device_mode_t;
 
 static device_mode_t current_mode          = MODE_NORMAL;
@@ -192,6 +206,20 @@ static bool          drum_held_step_edited = false;
 static uint16_t      drum_held_step_timer  = 0;
 static int8_t        drum_held_pad         = -1;
 static uint8_t       drum_rx_target_step   = DRUM_STEP_SELECT_ALL;
+
+// Clip Launcher Mode state (12 tracks x 4 scenes + bottom stop/select row + 3x5 controls)
+static uint8_t       clip_state[CLIP_GRID_COUNT]     = {0};  // 0=empty,1=stopped,2=playing,3=queued,4=rec,5=rec_queued
+static uint8_t       clip_color[CLIP_GRID_COUNT]     = {0};  // 0=default, 1..127=HSV hue
+static uint8_t       clip_scene_color[CLIP_GRID_ROWS] = {0};
+static uint8_t       clip_track_color[CLIP_GRID_COLS] = {0};
+static uint16_t      clip_muted_mask                 = 0;
+static uint16_t      clip_solo_mask                  = 0;
+static uint16_t      clip_arm_mask                   = 0;
+static uint16_t      clip_playing_mask               = 0;
+static uint8_t       clip_transport_flags            = 0;    // bit0=playing, bit1=session_record
+static uint8_t       clip_rx_target                  = 0;    // 0..47 clip, 48..51 scene, 52..63 track
+static uint8_t       clip_rx_flags_lo                = 0;
+static int8_t        clip_held_mod                   = -1;   // -1=none(STOP), 1=MUTE, 2=SOLO, 3=ARM, 4=SELECT
 
 static inline uint8_t drum_timing_bucket(uint8_t cc_val) {
     if (cc_val <= 1) return 0;
@@ -1358,9 +1386,148 @@ static void update_drum_sequencer_leds(void) {
     }
 }
 
+static void update_clip_launcher_leds(void) {
+    rgb_matrix_set_color_all(0, 0, 0);
+
+    uint16_t now       = timer_read();
+    bool     blink_on  = ((now / 140U) & 1U) == 0;
+    uint8_t  pulse_idx = (uint8_t)((now / 28U) & 0x1FU);
+    uint8_t  pulse_mag = (pulse_idx < 16U) ? pulse_idx : (uint8_t)(31U - pulse_idx);  // 0..15 triangle
+
+    // 12x4 Clip Grid (vis_row 0..3, vis_col 0..11)
+    for (uint8_t r = 0; r < CLIP_GRID_ROWS; r++) {
+        for (uint8_t c = 0; c < CLIP_GRID_COLS; c++) {
+            uint8_t idx   = (r * CLIP_GRID_COLS) + c;
+            uint8_t st    = clip_state[idx];
+            uint8_t col_h = clip_color[idx];
+
+            RGB rgb = {120, 200, 255};
+            if (col_h > 0) {
+                HSV hsv = { (uint8_t)(((uint16_t)(col_h - 1) * 255U) / 126U), 255, 255 };
+                rgb = hsv_to_rgb(hsv);
+            }
+
+            if (st == 0) {
+                // Empty slot: subtle red glow if track is armed
+                if (clip_arm_mask & (1U << c)) {
+                    set_vis_led_rgb(c, r, 18, 0, 0);
+                }
+            } else if (st == 1) {
+                // Stopped clip: dim clip color (~30%)
+                set_vis_led_rgb(c, r, rgb.r / 3, rgb.g / 3, rgb.b / 3);
+            } else if (st == 2) {
+                // Playing clip: bright pulsing clip color (65%..100%)
+                uint16_t scale = 165U + ((uint16_t)pulse_mag * 6U);
+                set_vis_led_rgb(c, r, (uint8_t)((rgb.r * scale) / 255U),
+                                      (uint8_t)((rgb.g * scale) / 255U),
+                                      (uint8_t)((rgb.b * scale) / 255U));
+            } else if (st == 3) {
+                // Queued to play: fast green/white blink
+                if (blink_on) set_vis_led_rgb(c, r, 60, 255, 80);
+                else          set_vis_led_rgb(c, r, rgb.r / 4, rgb.g / 4, rgb.b / 4);
+            } else if (st == 4) {
+                // Recording: bright pulsing red
+                uint8_t rr = (uint8_t)(135U + pulse_mag * 8U);
+                set_vis_led_rgb(c, r, rr, 0, 0);
+            } else if (st == 5) {
+                // Queued to record: fast red blink
+                if (blink_on) set_vis_led_rgb(c, r, 255, 20, 20);
+                else          set_vis_led_rgb(c, r, 35, 0, 0);
+            }
+        }
+    }
+
+    // Bottom Row (vis_row 4, vis_col 0..11): Stop (default) or active modifier status (MUTE / SOLO / ARM / SEL)
+    for (uint8_t c = 0; c < CLIP_GRID_COLS; c++) {
+        uint16_t bit = (uint16_t)(1U << c);
+        if (clip_held_mod == 1) {
+            // MUTE modifier held: muted = bright red, active = dim green
+            if (clip_muted_mask & bit) set_vis_led_rgb(c, 4, 255, 30, 0);
+            else                       set_vis_led_rgb(c, 4, 0, 55, 20);
+        } else if (clip_held_mod == 2) {
+            // SOLO modifier held: soloed = bright blue/cyan, normal = dim blue
+            if (clip_solo_mask & bit)  set_vis_led_rgb(c, 4, 0, 170, 255);
+            else                       set_vis_led_rgb(c, 4, 0, 20, 45);
+        } else if (clip_held_mod == 3) {
+            // ARM modifier held: armed = bright red, disarmed = dim red
+            if (clip_arm_mask & bit)   set_vis_led_rgb(c, 4, 255, 0, 0);
+            else                       set_vis_led_rgb(c, 4, 35, 0, 0);
+        } else if (clip_held_mod == 4) {
+            // SEL modifier held: show bright track color across all 12 tracks
+            uint8_t th = clip_track_color[c];
+            if (th > 0) {
+                HSV hsv = { (uint8_t)(((uint16_t)(th - 1) * 255U) / 126U), 255, 255 };
+                RGB rgb = hsv_to_rgb(hsv);
+                set_vis_led_rgb(c, 4, rgb.r, rgb.g, rgb.b);
+            } else {
+                set_vis_led_rgb(c, 4, 140, 180, 220);
+            }
+        } else {
+            // Default: Track Stop row — bright white-green if playing, dim track color otherwise
+            if (clip_playing_mask & bit) {
+                set_vis_led_rgb(c, 4, 160, 255, 160);
+            } else if (clip_track_color[c] > 0) {
+                HSV hsv = { (uint8_t)(((uint16_t)(clip_track_color[c] - 1) * 255U) / 126U), 255, 255 };
+                RGB rgb = hsv_to_rgb(hsv);
+                set_vis_led_rgb(c, 4, rgb.r / 5, rgb.g / 5, rgb.b / 5);
+            } else {
+                set_vis_led_rgb(c, 4, 16, 16, 20);
+            }
+        }
+    }
+
+    // Right 3x5 Special Keys (vis_col 12..14, vis_row 0..4):
+    //   Row 0: UP(12)    | DOWN(13)  | SCN 1(14)
+    //   Row 1: LEFT(12)  | RIGHT(13) | SCN 2(14)
+    //   Row 2: PLAY(12)  | REC(13)   | SCN 3(14)
+    //   Row 3: MUTE(12)  | SOLO(13)  | SCN 4(14)
+    //   Row 4: ARM(12)   | SEL(13)   | STOP ALL(14)
+    set_vis_led_rgb(12, 0, 65, 65, 75);
+    set_vis_led_rgb(13, 0, 65, 65, 75);
+    set_vis_led_rgb(12, 1, 65, 65, 75);
+    set_vis_led_rgb(13, 1, 65, 65, 75);
+
+    if (clip_transport_flags & 0x01U) set_vis_led_rgb(12, 2, 0, 255, 50);
+    else                              set_vis_led_rgb(12, 2, 0, 55, 15);
+
+    if (clip_transport_flags & 0x02U) set_vis_led_rgb(13, 2, 255, 0, 0);
+    else                              set_vis_led_rgb(13, 2, 55, 0, 0);
+
+    if (clip_held_mod == 1)        set_vis_led_rgb(12, 3, 255, 255, 255);
+    else if (clip_muted_mask != 0) set_vis_led_rgb(12, 3, 220, 120, 0);
+    else                           set_vis_led_rgb(12, 3, 55, 30, 0);
+
+    if (clip_held_mod == 2)        set_vis_led_rgb(13, 3, 255, 255, 255);
+    else if (clip_solo_mask != 0)  set_vis_led_rgb(13, 3, 0, 160, 255);
+    else                           set_vis_led_rgb(13, 3, 0, 35, 65);
+
+    if (clip_held_mod == 3)        set_vis_led_rgb(12, 4, 255, 255, 255);
+    else if (clip_arm_mask != 0)   set_vis_led_rgb(12, 4, 220, 20, 20);
+    else                           set_vis_led_rgb(12, 4, 55, 10, 10);
+
+    if (clip_held_mod == 4)        set_vis_led_rgb(13, 4, 255, 255, 255);
+    else                           set_vis_led_rgb(13, 4, 0, 70, 90);
+
+    for (uint8_t r = 0; r < CLIP_GRID_ROWS; r++) {
+        uint8_t sh = clip_scene_color[r];
+        if (sh > 0) {
+            HSV hsv = { (uint8_t)(((uint16_t)(sh - 1) * 255U) / 126U), 255, 255 };
+            RGB rgb = hsv_to_rgb(hsv);
+            set_vis_led_rgb(14, r, rgb.r / 2, rgb.g / 2, rgb.b / 2);
+        } else {
+            set_vis_led_rgb(14, r, 75, 75, 85);
+        }
+    }
+    set_vis_led_rgb(14, 4, 180, 30, 0);  // STOP ALL
+}
+
 void update_next_chord_leds(void) {
     if (current_mode == MODE_DRUM_SEQUENCER) {
         update_drum_sequencer_leds();
+        return;
+    }
+    if (current_mode == MODE_CLIP_LAUNCHER) {
+        update_clip_launcher_leds();
         return;
     }
 
@@ -1571,6 +1738,7 @@ void set_device_mode(device_mode_t new_mode) {
     drum_layer_tap_idx = -1;
     drum_layer_tap_count = 0;
     drum_layer_sample_used = false;
+    clip_held_mod = -1;
 
     if (new_mode == MODE_NORMAL) {
         current_mode = MODE_NORMAL;
@@ -1587,6 +1755,11 @@ void set_device_mode(device_mode_t new_mode) {
         update_next_chord_leds();
     } else if (new_mode == MODE_DRUM_SEQUENCER) {
         current_mode = MODE_DRUM_SEQUENCER;
+        LOWER_OCTAVE_MODE = false;
+        layer_off(1);
+        update_next_chord_leds();
+    } else if (new_mode == MODE_CLIP_LAUNCHER) {
+        current_mode = MODE_CLIP_LAUNCHER;
         LOWER_OCTAVE_MODE = false;
         layer_off(1);
         update_next_chord_leds();
@@ -1697,6 +1870,44 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
         uint8_t val = byte2 & 0x7F;
 
         switch (cc) {
+            case ABLETON_CC_TRANSPORT:
+                clip_transport_flags = val;
+                break;
+            case ABLETON_CC_CLIP_INDEX:
+                clip_rx_target = val;
+                break;
+            case ABLETON_CC_CLIP_STATE:
+                if (val == 127) {
+                    for (uint8_t i = 0; i < CLIP_GRID_COUNT; i++) {
+                        clip_state[i] = 0;
+                        clip_color[i] = 0;
+                    }
+                } else if (clip_rx_target < CLIP_GRID_COUNT && val <= 5) {
+                    clip_state[clip_rx_target] = val;
+                }
+                break;
+            case ABLETON_CC_CLIP_COLOR:
+                if (clip_rx_target < CLIP_GRID_COUNT) {
+                    clip_color[clip_rx_target] = val;
+                } else if (clip_rx_target >= CLIP_GRID_COUNT && clip_rx_target < (CLIP_GRID_COUNT + CLIP_GRID_ROWS)) {
+                    clip_scene_color[clip_rx_target - CLIP_GRID_COUNT] = val;
+                } else if (clip_rx_target >= (CLIP_GRID_COUNT + CLIP_GRID_ROWS) &&
+                           clip_rx_target < (CLIP_GRID_COUNT + CLIP_GRID_ROWS + CLIP_GRID_COLS)) {
+                    clip_track_color[clip_rx_target - (CLIP_GRID_COUNT + CLIP_GRID_ROWS)] = val;
+                }
+                break;
+            case ABLETON_CC_CLIP_FLG_LO:
+                clip_rx_flags_lo = val & 0x7FU;
+                break;
+            case ABLETON_CC_CLIP_FLG_HI: {
+                uint16_t mask = (uint16_t)clip_rx_flags_lo | ((uint16_t)(val & 0x1FU) << 7);
+                uint8_t  kind = (val >> 5) & 0x03U;
+                if (kind == 0)      clip_muted_mask   = mask;
+                else if (kind == 1) clip_solo_mask    = mask;
+                else if (kind == 2) clip_arm_mask     = mask;
+                else                clip_playing_mask = mask;
+                break;
+            }
             case ABLETON_CC_DRUM_BARS:
                 if (val >= 1) {
                     drum_num_bars = val;
@@ -1777,7 +1988,7 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
                 setKeyLEDs_internal(val, false);
                 break;
             case ABLETON_CC_MODE:
-                if (val <= MODE_DRUM_SEQUENCER) {
+                if (val <= MODE_CLIP_LAUNCHER) {
                     set_device_mode((device_mode_t)val);
                 }
                 break;
@@ -2252,6 +2463,61 @@ bool process_midi_messages(uint16_t keycode, keyrecord_t *record) {
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     xprintf("process_record_user called: keycode = %u %d\n", keycode, midiR);
+
+    if (current_mode == MODE_CLIP_LAUNCHER) {
+        uint8_t vis_row = mat_to_vis_row(record->event.key.row);
+        uint8_t vis_col = mat_to_vis_col(record->event.key.col);
+
+        if (vis_col < CLIP_GRID_COLS) {
+            if (record->event.pressed) {
+                if (clip_held_mod > 0) {
+                    // Modifier held (1=MUTE, 2=SOLO, 3=ARM, 4=SELECT): act on track column vis_col
+                    uint8_t act = (uint8_t)clip_held_mod;
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_TRK_ACT, (uint8_t)(act * CLIP_GRID_COLS + vis_col));
+                } else if (vis_row < CLIP_GRID_ROWS) {
+                    // Launch clip slot (row * 12 + col)
+                    uint8_t idx = (vis_row * CLIP_GRID_COLS) + vis_col;
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_INDEX, idx);
+                } else {
+                    // Bottom row (vis_row == 4): Stop track vis_col
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_TRK_ACT, vis_col);
+                }
+            }
+            return false;
+        }
+
+        // Right 3x5 special keys (vis_col 12..14, vis_row 0..4)
+        if (vis_col == 14) {
+            if (record->event.pressed) {
+                if (vis_row < CLIP_GRID_ROWS) {
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_SCENE, vis_row);
+                } else {
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, 6);  // STOP ALL
+                }
+            }
+        } else if (vis_row == 0) {
+            if (record->event.pressed) {
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, (vis_col == 12) ? 0 : 1);  // UP / DOWN
+            }
+        } else if (vis_row == 1) {
+            if (record->event.pressed) {
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, (vis_col == 12) ? 2 : 3);  // LEFT / RIGHT
+            }
+        } else if (vis_row == 2) {
+            if (record->event.pressed) {
+                midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, (vis_col == 12) ? 4 : 5);  // PLAY / REC
+            }
+        } else if (vis_row == 3 || vis_row == 4) {
+            // Hold modifiers: (3,12)=1 MUTE, (3,13)=2 SOLO, (4,12)=3 ARM, (4,13)=4 SEL
+            int8_t mod = (vis_row == 3) ? ((vis_col == 12) ? 1 : 2) : ((vis_col == 12) ? 3 : 4);
+            if (record->event.pressed) {
+                clip_held_mod = mod;
+            } else if (clip_held_mod == mod) {
+                clip_held_mod = -1;
+            }
+        }
+        return false;
+    }
 
     if (current_mode == MODE_DRUM_SEQUENCER) {
         uint8_t vis_row = mat_to_vis_row(record->event.key.row);
