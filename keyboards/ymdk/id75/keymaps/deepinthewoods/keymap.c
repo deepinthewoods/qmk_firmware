@@ -154,6 +154,14 @@ static int8_t get_scale_family_index(uint16_t mask) {
 #define CLIP_GRID_ROWS          4
 #define CLIP_GRID_COUNT         (CLIP_GRID_COLS * CLIP_GRID_ROWS)
 
+// Multi-track MIDI playback feedback (USB MIDI Ch 2..13 -> tracks 0..11)
+// Note-On velocity bit 6 (>=64) = All-Octave (pitch class), <64 = Exact Octave;
+// lower 6 bits (1..63) = LED brightness (e.g. 63=root, 25=non-root chord tone).
+#define FB_NUM_TRACKS           12
+#define FB_MAX_NOTES_PER_TRACK  8
+#define FB_CYCLE_MS             357UL  // 2.8 Hz (< 3 Hz WCAG photosensitive safety threshold)
+#define FB_FADE_MS              120UL  // Smooth constant-brightness RGB crossfade window
+
 #define NUM_MIDI_KEYS 65
 
 // Uses QMK's global `midi_device` from qmk_midi.h (initialized by setup_midi())
@@ -220,6 +228,78 @@ static uint8_t       clip_transport_flags            = 0;    // bit0=playing, bi
 static uint8_t       clip_rx_target                  = 0;    // 0..47 clip, 48..51 scene, 52..63 track
 static uint8_t       clip_rx_flags_lo                = 0;
 static int8_t        clip_held_mod                   = -1;   // -1=none(STOP), 1=MUTE, 2=SOLO, 3=ARM, 4=SELECT
+
+typedef struct {
+    uint8_t note;     // 0..127 (0xFF = empty slot)
+    uint8_t bright;   // 1..63
+    bool    all_oct;  // true = pitch-class across all strings, false = exact MIDI note
+} fb_note_slot_t;
+
+static fb_note_slot_t fb_notes[FB_NUM_TRACKS][FB_MAX_NOTES_PER_TRACK];
+
+static void fb_clear_track(uint8_t track) {
+    if (track >= FB_NUM_TRACKS) return;
+    for (uint8_t i = 0; i < FB_MAX_NOTES_PER_TRACK; i++) {
+        fb_notes[track][i].note   = 0xFF;
+        fb_notes[track][i].bright = 0;
+        fb_notes[track][i].all_oct = false;
+    }
+}
+
+static void fb_clear_all(void) {
+    for (uint8_t t = 0; t < FB_NUM_TRACKS; t++) {
+        fb_clear_track(t);
+    }
+}
+
+static void fb_note_on(uint8_t track, uint8_t note, uint8_t vel) {
+    if (track >= FB_NUM_TRACKS) return;
+    bool    all_oct = (vel >= 64);
+    uint8_t bright  = vel & 0x3FU;
+    if (bright == 0) bright = 63;
+
+    // Update existing slot if note is already active on this track
+    int8_t empty_idx = -1;
+    for (uint8_t i = 0; i < FB_MAX_NOTES_PER_TRACK; i++) {
+        if (fb_notes[track][i].note == note) {
+            fb_notes[track][i].bright  = bright;
+            fb_notes[track][i].all_oct = all_oct;
+            return;
+        }
+        if (empty_idx < 0 && fb_notes[track][i].note == 0xFF) {
+            empty_idx = (int8_t)i;
+        }
+    }
+    uint8_t dst = (empty_idx >= 0) ? (uint8_t)empty_idx : (FB_MAX_NOTES_PER_TRACK - 1);
+    fb_notes[track][dst].note    = note;
+    fb_notes[track][dst].bright  = bright;
+    fb_notes[track][dst].all_oct = all_oct;
+}
+
+static void fb_note_off(uint8_t track, uint8_t note) {
+    if (track >= FB_NUM_TRACKS) return;
+    for (uint8_t i = 0; i < FB_MAX_NOTES_PER_TRACK; i++) {
+        if (fb_notes[track][i].note == note) {
+            fb_notes[track][i].note   = 0xFF;
+            fb_notes[track][i].bright = 0;
+            fb_notes[track][i].all_oct = false;
+        }
+    }
+}
+
+static RGB fb_track_rgb(uint8_t track) {
+    uint8_t th = (track < CLIP_GRID_COLS) ? clip_track_color[track] : 0;
+    if (th > 0) {
+        HSV hsv = { (uint8_t)(((uint16_t)(th - 1) * 255U) / 126U), 255, 255 };
+        return hsv_to_rgb(hsv);
+    }
+    // Distinct warm/vivid fallback hues if Ableton hasn't sent CC 80/82 for this track yet
+    static const uint8_t FALLBACK_HUES[FB_NUM_TRACKS] = {
+        0, 22, 42, 85, 210, 235, 14, 175, 64, 195, 110, 248
+    };
+    HSV hsv = { FALLBACK_HUES[track % FB_NUM_TRACKS], 255, 255 };
+    return hsv_to_rgb(hsv);
+}
 
 static inline uint8_t drum_timing_bucket(uint8_t cc_val) {
     if (cc_val <= 1) return 0;
@@ -702,16 +782,17 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
 
 
 // Define colors as 3-element arrays
-#define IN_SCALE    {0, 0,   255}
-#define NOT_IN_SCALE  {0,   0, 0}
-#define CURRENTLY_PLAYED   {0,   0,   255}
-#define FEEDBACK_PLAYED  {255, 255, 255}
-#define CHORD_GREEN  {0,   255,   0}
-#define CHORD_BLUE {0, 255, 100}
-#define KEY_CENTER {255, 100, 0}
-#define TOGGLE_ON {100, 100, 100}
-#define TOGGLE_OFF {0, 0, 0}
-#define KEY_CENTER_VALID {255, 0, 0}
+// Option A: Neutral / cool static guides so the full vivid color wheel pops for Ableton track playback
+#define IN_SCALE          {18,  22,  34}   // Calm cool slate (subtle backlit scale grid)
+#define NOT_IN_SCALE      {0,    0,   0}
+#define CURRENTLY_PLAYED  {18,  22,  34}
+#define FEEDBACK_PLAYED   {255, 255, 255}
+#define CHORD_GREEN       {110, 245, 195}  // Risky chord hints: pale mint / ice-teal
+#define CHORD_BLUE        {45,  165, 255}  // Safe chord hints: crisp ice-blue
+#define KEY_CENTER        {210, 225, 255}  // Key center (non-chord): crisp cool white
+#define TOGGLE_ON         {100, 100, 100}
+#define TOGGLE_OFF        {0,    0,   0}
+#define KEY_CENTER_VALID  {255, 255, 255}  // Key center (valid next chord): pure bright white
 #define OCTAVE_COLOR_0 {255, 0, 0}    // Bright Red
 #define OCTAVE_COLOR_1 {255, 100, 0}    // Bright orange
 #define OCTAVE_COLOR_2 {255, 255, 0}  // Bright Yellow
@@ -1390,7 +1471,7 @@ static void update_clip_launcher_leds(void) {
     rgb_matrix_set_color_all(0, 0, 0);
 
     uint16_t now       = timer_read();
-    bool     blink_on  = ((now / 140U) & 1U) == 0;
+    bool     blink_on  = ((now / 200U) & 1U) == 0;  // 2.5 Hz (< 3 Hz WCAG seizure-safe)
     uint8_t  pulse_idx = (uint8_t)((now / 28U) & 0x1FU);
     uint8_t  pulse_mag = (pulse_idx < 16U) ? pulse_idx : (uint8_t)(31U - pulse_idx);  // 0..15 triangle
 
@@ -1521,6 +1602,86 @@ static void update_clip_launcher_leds(void) {
     set_vis_led_rgb(14, 4, 180, 30, 0);  // STOP ALL
 }
 
+// Overlay active Ableton playback feedback notes on fretboard columns [start_x .. MATRIX_COLS-1].
+// Multiple tracks sharing the same note smoothly crossfade at 2.8 Hz (357 ms/track, <3 Hz WCAG safe).
+static void overlay_playback_feedback_leds(int start_x) {
+    uint32_t now32 = timer_read32();
+
+    for (int y = 0; y < MATRIX_ROWS; y++) {
+        for (int x = start_x; x < MATRIX_COLS; x++) {
+            uint16_t keycode  = pgm_read_word(&keymaps[0][y][x]);
+            int16_t  key_midi = (int16_t)(keycode - MI_Cs3 + 60) + (octave - 3) * 12;
+            if (key_midi < 0) key_midi = 0;
+            if (key_midi > 127) key_midi = 127;
+            uint8_t  key_pc   = (uint8_t)(key_midi % 12);
+
+            uint8_t hit_tracks[FB_NUM_TRACKS];
+            uint8_t hit_bright[FB_NUM_TRACKS];
+            uint8_t hit_count = 0;
+
+            for (uint8_t t = 0; t < FB_NUM_TRACKS; t++) {
+                uint8_t max_br = 0;
+                for (uint8_t i = 0; i < FB_MAX_NOTES_PER_TRACK; i++) {
+                    uint8_t n = fb_notes[t][i].note;
+                    if (n == 0xFF) continue;
+                    bool match = fb_notes[t][i].all_oct ? ((n % 12) == key_pc) : (n == (uint8_t)key_midi);
+                    if (match && fb_notes[t][i].bright > max_br) {
+                        max_br = fb_notes[t][i].bright;
+                    }
+                }
+                if (max_br > 0) {
+                    hit_tracks[hit_count] = t;
+                    hit_bright[hit_count] = max_br;
+                    hit_count++;
+                }
+            }
+
+            if (hit_count == 0) continue;
+
+            uint8_t led_index = g_led_config.matrix_co[y][x];
+            if (led_index == NO_LED) continue;
+
+            if (hit_count == 1) {
+                RGB rgb = fb_track_rgb(hit_tracks[0]);
+                uint16_t br = hit_bright[0];
+                rgb_matrix_set_color(led_index,
+                    (uint8_t)((rgb.r * br) / 63U),
+                    (uint8_t)((rgb.g * br) / 63U),
+                    (uint8_t)((rgb.b * br) / 63U));
+            } else {
+                uint32_t total_ms = (uint32_t)hit_count * FB_CYCLE_MS;
+                uint32_t pos      = now32 % total_ms;
+                uint8_t  idx0     = (uint8_t)(pos / FB_CYCLE_MS);
+                uint8_t  idx1     = (uint8_t)((idx0 + 1U) % hit_count);
+                uint32_t rem      = pos % FB_CYCLE_MS;
+
+                RGB c0 = fb_track_rgb(hit_tracks[idx0]);
+                RGB c1 = fb_track_rgb(hit_tracks[idx1]);
+                uint16_t b0 = hit_bright[idx0];
+                uint16_t b1 = hit_bright[idx1];
+                uint8_t r0 = (uint8_t)((c0.r * b0) / 63U);
+                uint8_t g0 = (uint8_t)((c0.g * b0) / 63U);
+                uint8_t bl0 = (uint8_t)((c0.b * b0) / 63U);
+                uint8_t r1 = (uint8_t)((c1.r * b1) / 63U);
+                uint8_t g1 = (uint8_t)((c1.g * b1) / 63U);
+                uint8_t bl1 = (uint8_t)((c1.b * b1) / 63U);
+
+                uint32_t hold_ms = FB_CYCLE_MS - FB_FADE_MS;
+                if (rem < hold_ms) {
+                    rgb_matrix_set_color(led_index, r0, g0, bl0);
+                } else {
+                    uint16_t t = (uint16_t)(((rem - hold_ms) * 255UL) / FB_FADE_MS);
+                    uint16_t inv = 255U - t;
+                    rgb_matrix_set_color(led_index,
+                        (uint8_t)((r0 * inv + r1 * t) / 255U),
+                        (uint8_t)((g0 * inv + g1 * t) / 255U),
+                        (uint8_t)((bl0 * inv + bl1 * t) / 255U));
+                }
+            }
+        }
+    }
+}
+
 void update_next_chord_leds(void) {
     if (current_mode == MODE_DRUM_SEQUENCER) {
         update_drum_sequencer_leds();
@@ -1592,6 +1753,9 @@ void update_next_chord_leds(void) {
             }
         }
 
+        // Overlay live Ableton multi-track playback feedback on UJAM fretboard cols (x=3..14)
+        overlay_playback_feedback_leds(3);
+
         // When risky key is held in layout 1, show the exact same shift LEDs on cols 0-1 as Normal mode:
         //   x=0, y=1..2: Genre color (GEN-/GEN+)
         //   x=0, y=3..4: Extra octaves color (EXT+/EXT-)
@@ -1650,6 +1814,9 @@ void update_next_chord_leds(void) {
                 }
             }
         }
+
+        // Overlay live Ableton multi-track playback feedback on Normal fretboard cols (x=2..14)
+        overlay_playback_feedback_leds(2);
 
         // Normal toggle and octave LEDs
         if (current_mode == MODE_UJAM && ujam_normal_override) {
@@ -1865,11 +2032,31 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
     uint8_t type = byte0 & 0xF0;
     uint8_t chan = byte0 & 0x0F;
 
+    // Multi-track Ableton playback feedback on USB MIDI Channels 2..13 (0-indexed 1..12 -> tracks 0..11)
+    if (chan >= 1 && chan <= FB_NUM_TRACKS) {
+        uint8_t track = chan - 1;
+        uint8_t d1    = byte1 & 0x7F;
+        uint8_t d2    = byte2 & 0x7F;
+        if (type == 0x90) {
+            if (d2 > 0) fb_note_on(track, d1, d2);
+            else        fb_note_off(track, d1);
+        } else if (type == 0x80) {
+            fb_note_off(track, d1);
+        } else if (type == 0xB0 && (d1 == 120 || d1 == 123)) {
+            fb_clear_track(track);  // All Sound Off / All Notes Off for this track
+        }
+        return;
+    }
+
     if (type == 0xB0 && chan == ABLETON_MIDI_CH) {  // Control Change on Channel 16
         uint8_t cc  = byte1 & 0x7F;
         uint8_t val = byte2 & 0x7F;
 
         switch (cc) {
+            case 120:
+            case 123:
+                fb_clear_all();  // Global All Notes Off across all 12 feedback tracks
+                break;
             case ABLETON_CC_TRANSPORT:
                 clip_transport_flags = val;
                 break;
@@ -2168,6 +2355,7 @@ void matrix_init_user(void) {
     initted = true;
     drum_reset_step_params();
     drum_init_layer_state();
+    fb_clear_all();
     // NOTE: Do NOT call midi_device_init(&midi_device) here!
     // setup_midi() already ran in protocol_pre_init() and wired up usb_get_midi
     // as pre_input_process_callback; calling midi_device_init() again wipes
