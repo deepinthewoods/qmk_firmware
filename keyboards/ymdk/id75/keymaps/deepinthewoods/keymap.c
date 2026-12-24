@@ -33,6 +33,8 @@
 #define MIDI_CC_EXT_9TH  30
 #define MIDI_CC_EXT_11TH 31
 #define MIDI_CC_EXT_13TH 32
+#define MIDI_CC_UJAM_1   80  // RISKY + PHR3 toggle (0/127, per-plugin Ableton mapping)
+#define MIDI_CC_UJAM_2   81  // RISKY + PHR5 toggle (0/127, per-plugin Ableton mapping)
 #define MIDI_CC_RANDOM_0_UP 111
 #define MIDI_CC_RANDOM_1_UP 112
 #define MIDI_CC_RANDOM_0_DOWN 113
@@ -91,6 +93,7 @@ static uint8_t       drum_loaded_pads_mask = 0xFF;
 static uint8_t       drum_playhead_step    = DRUM_PLAYHEAD_STOPPED;
 static bool          ujam_common_bank      = false;  // false = Style Phrases (48..59), true = Common Phrases (36..47)
 static bool          ujam_normal_override  = false;  // RISKY + PHR1 temporarily shows Normal right-hand controls until next RISKY press
+static bool          ujam_cc_toggles[2]    = {false, false};  // [0]=CC 80 (PHR3), [1]=CC 81 (PHR5)
 static uint8_t       ujam_held_notes[MATRIX_ROWS][3] = {{0}};
 
 // Fixed UJAM Style Phrases MIDI note table (Ableton C3=60 -> C2..B2 = 48..59)
@@ -1093,6 +1096,10 @@ void update_next_chord_leds(void) {
             rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
+
+            // Show UJAM custom CC 80 / CC 81 toggle states on PHR3 (y=2,x=2) & PHR5 (y=3,x=2)
+            rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
         }
     } else {
         // Normal mode (probability-shaded in Markov modes)
@@ -1169,6 +1176,10 @@ void update_next_chord_leds(void) {
             rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
+
+            // Show UJAM custom CC 80 / CC 81 toggle states on PHR3 (y=2,x=2) & PHR5 (y=3,x=2)
+            rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
         } else {
             set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
             set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
@@ -1732,6 +1743,20 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 layer_off(1);
                 risky_mode           = false;
                 update_next_chords();
+                update_next_chord_leds();
+                return false;
+            }
+            // RISKY + PHR3 (r=2, c=2): Toggle UJAM custom CC 80 (0/127)
+            if (risky_mode && r == 2 && c == 2) {
+                ujam_cc_toggles[0] = !ujam_cc_toggles[0];
+                midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_UJAM_1, ujam_cc_toggles[0] ? 127 : 0);
+                update_next_chord_leds();
+                return false;
+            }
+            // RISKY + PHR5 (r=3, c=2): Toggle UJAM custom CC 81 (0/127)
+            if (risky_mode && r == 3 && c == 2) {
+                ujam_cc_toggles[1] = !ujam_cc_toggles[1];
+                midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_UJAM_2, ujam_cc_toggles[1] ? 127 : 0);
                 update_next_chord_leds();
                 return false;
             }
