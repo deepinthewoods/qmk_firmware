@@ -121,25 +121,28 @@ static void update_mixer_leds(void) {
         }
     }
 
-    // Right 3x5 controls
-    set_vis_led_rgb(12, 0, (mixer_param_page == 0) ? 0 : 0, (mixer_param_page == 0) ? 240 : 45, (mixer_param_page == 0) ? 80 : 20);
+    // Right 3x5 controls — unified with Clip Launcher (7 identical positions: </>, PLAY, MUTE, SOLO, ARM, STOP ALL!)
+    //   Row 0: VOL(12)    | PAN(13)    | SND A(14)
+    //   Row 1: LEFT(12)   | RIGHT(13)  | SND B(14)
+    //   Row 2: PLAY(12)   | VU(13)     | ---(14)
+    //   Row 3: MUTE(12)   | SOLO(13)   | ---(14)
+    //   Row 4: ARM(12)    | RST(13)    | STOP ALL(14)
+    set_vis_led_rgb(12, 0, 0, (mixer_param_page == 0) ? 240 : 45, (mixer_param_page == 0) ? 80 : 20);
     set_vis_led_rgb(13, 0, 0, (mixer_param_page == 1) ? 200 : 40, (mixer_param_page == 1) ? 255 : 55);
     set_vis_led_rgb(14, 0, (mixer_param_page == 2) ? 255 : 55, (mixer_param_page == 2) ? 140 : 30, 0);
-    set_vis_led_rgb(12, 1, (mixer_param_page == 3) ? 190 : 40, (mixer_param_page == 3) ? 60 : 12, (mixer_param_page == 3) ? 255 : 55);
 
-    set_vis_led_rgb(13, 1, (mixer_held_mod == 1) ? 255 : 65, (mixer_held_mod == 1) ? 255 : 35, (mixer_held_mod == 1) ? 255 : 0);
-    set_vis_led_rgb(14, 1, (mixer_held_mod == 2) ? 255 : 0, (mixer_held_mod == 2) ? 255 : 45, (mixer_held_mod == 2) ? 255 : 85);
+    set_vis_led_rgb(12, 1, 65, 65, 75);  // Track Left
+    set_vis_led_rgb(13, 1, 65, 65, 75);  // Track Right
+    set_vis_led_rgb(14, 1, (mixer_param_page == 3) ? 190 : 40, (mixer_param_page == 3) ? 60 : 12, (mixer_param_page == 3) ? 255 : 55);
 
-    set_vis_led_rgb(12, 2, 65, 65, 75);  // Bank Left
-    set_vis_led_rgb(13, 2, 65, 65, 75);  // Bank Right
-    set_vis_led_rgb(14, 2, 0, (clip_transport_flags & 1) ? 255 : 55, 20);  // Play
+    set_vis_led_rgb(12, 2, 0, (clip_transport_flags & 1) ? 255 : 55, 20);  // Play
+    set_vis_led_rgb(13, 2, 0, mixer_show_vu ? 200 : 30, mixer_show_vu ? 120 : 20);  // VU toggle
 
-    set_vis_led_rgb(12, 3, (mixer_held_mod == 3) ? 255 : 65, (mixer_held_mod == 3) ? 255 : 10, (mixer_held_mod == 3) ? 255 : 10); // ARM
-    set_vis_led_rgb(13, 3, (mixer_held_mod == 4) ? 255 : 65, (mixer_held_mod == 4) ? 255 : 65, (mixer_held_mod == 4) ? 255 : 0);  // RESET
-    set_vis_led_rgb(14, 3, 0, mixer_show_vu ? 200 : 30, mixer_show_vu ? 120 : 20);  // VU toggle
+    set_vis_led_rgb(12, 3, (mixer_held_mod == 1) ? 255 : 65, (mixer_held_mod == 1) ? 255 : 35, (mixer_held_mod == 1) ? 255 : 0); // MUTE
+    set_vis_led_rgb(13, 3, (mixer_held_mod == 2) ? 255 : 0, (mixer_held_mod == 2) ? 255 : 45, (mixer_held_mod == 2) ? 255 : 85); // SOLO
 
-    set_vis_led_rgb(12, 4, 40, 40, 50);
-    set_vis_led_rgb(13, 4, 140, 50, 0);
+    set_vis_led_rgb(12, 4, (mixer_held_mod == 3) ? 255 : 65, (mixer_held_mod == 3) ? 255 : 10, (mixer_held_mod == 3) ? 255 : 10); // ARM
+    set_vis_led_rgb(13, 4, (mixer_held_mod == 4) ? 255 : 65, (mixer_held_mod == 4) ? 255 : 65, (mixer_held_mod == 4) ? 255 : 0);  // RST
     set_vis_led_rgb(14, 4, 180, 25, 0);  // Stop All
 }
 
@@ -172,25 +175,24 @@ static void process_mixer_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
         return;
     }
 
-    // Right 3x5 controls
+    // Unified Right 3x5 controls
     if (vis_row == 0 && pressed) {
         mixer_param_page = vis_col - 12;  // 0=Vol, 1=Pan, 2=Send A
-    } else if (vis_row == 1 && vis_col == 12 && pressed) {
-        mixer_param_page = 3;             // Send B
-    } else if (vis_row == 1 && vis_col == 13) {
-        mixer_held_mod = pressed ? 1 : ((mixer_held_mod == 1) ? -1 : mixer_held_mod);
-    } else if (vis_row == 1 && vis_col == 14) {
-        mixer_held_mod = pressed ? 2 : ((mixer_held_mod == 2) ? -1 : mixer_held_mod);
-    } else if (vis_row == 2 && pressed) {
+    } else if (vis_row == 1 && pressed) {
         if (vis_col == 12) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, 2); // Track Left
         if (vis_col == 13) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, 3); // Track Right
-        if (vis_col == 14) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, 4); // Play/Stop
+        if (vis_col == 14) mixer_param_page = 3; // Send B
+    } else if (vis_row == 2 && pressed) {
+        if (vis_col == 12) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, 4); // Play/Stop
+        if (vis_col == 13) mixer_show_vu = !mixer_show_vu;
     } else if (vis_row == 3 && vis_col == 12) {
-        mixer_held_mod = pressed ? 3 : ((mixer_held_mod == 3) ? -1 : mixer_held_mod);
+        mixer_held_mod = pressed ? 1 : ((mixer_held_mod == 1) ? -1 : mixer_held_mod); // MUTE
     } else if (vis_row == 3 && vis_col == 13) {
-        mixer_held_mod = pressed ? 4 : ((mixer_held_mod == 4) ? -1 : mixer_held_mod);
-    } else if (vis_row == 3 && vis_col == 14 && pressed) {
-        mixer_show_vu = !mixer_show_vu;
+        mixer_held_mod = pressed ? 2 : ((mixer_held_mod == 2) ? -1 : mixer_held_mod); // SOLO
+    } else if (vis_row == 4 && vis_col == 12) {
+        mixer_held_mod = pressed ? 3 : ((mixer_held_mod == 3) ? -1 : mixer_held_mod); // ARM
+    } else if (vis_row == 4 && vis_col == 13) {
+        mixer_held_mod = pressed ? 4 : ((mixer_held_mod == 4) ? -1 : mixer_held_mod); // RST
     } else if (vis_row == 4 && vis_col == 14 && pressed) {
         midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_CLIP_NAV, 6); // Stop All
     }
@@ -240,25 +242,25 @@ static void update_macro_leds(void) {
         }
     }
 
-    // Right 3x5 controls
-    set_vis_led_rgb(12, 0, 70, 70, 80);  // Prev Dev
-    set_vis_led_rgb(13, 0, 70, 70, 80);  // Next Dev
+    // Right 3x5 controls — unified DEV </>(row 1, cols 12-13) & RST(row 4, col 13) with Clip/Mixer!
+    set_vis_led_rgb(12, 0, 200, 110, 0); // Save A
+    set_vis_led_rgb(13, 0, 255, 180, 0); // Load A
     set_vis_led_rgb(14, 0, macro_dev_on ? 0 : 120, macro_dev_on ? 220 : 20, macro_dev_on ? 80 : 0);
 
-    set_vis_led_rgb(12, 1, 200, 110, 0); // Store A
-    set_vis_led_rgb(13, 1, 255, 180, 0); // Recall A
+    set_vis_led_rgb(12, 1, 70, 70, 80);   // Prev Dev (<)
+    set_vis_led_rgb(13, 1, 70, 70, 80);   // Next Dev (>)
     set_vis_led_rgb(14, 1, 180, 140, 60); // Morph 25%
 
-    set_vis_led_rgb(12, 2, 0, 120, 200); // Store B
-    set_vis_led_rgb(13, 2, 0, 200, 255); // Recall B
-    set_vis_led_rgb(14, 2, 120, 180, 140); // Morph 50%
+    set_vis_led_rgb(12, 2, 0, 120, 200);  // Save B
+    set_vis_led_rgb(13, 2, 0, 200, 255);  // Load B
+    set_vis_led_rgb(14, 2, 120, 180, 140);// Morph 50%
 
-    set_vis_led_rgb(12, 3, 220, 40, 255); // Randomize
-    set_vis_led_rgb(13, 3, 180, 40, 40);  // Reset
+    set_vis_led_rgb(12, 3, 220, 40, 255); // Rand
+    set_vis_led_rgb(13, 3, 80, 80, 100);  // Fine -
     set_vis_led_rgb(14, 3, 60, 180, 220); // Morph 75%
 
-    set_vis_led_rgb(12, 4, 80, 80, 100);  // Fine -
-    set_vis_led_rgb(13, 4, 80, 80, 100);  // Fine +
+    set_vis_led_rgb(12, 4, 100, 100, 120);// Fine +
+    set_vis_led_rgb(13, 4, 180, 40, 40);  // Reset (same as Mixer RST!)
     set_vis_led_rgb(14, 4, 120, 120, 40); // Lock Device
 }
 
@@ -271,15 +273,15 @@ static void process_macro_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
         return;
     }
     if (vis_row == 0) {
-        if (vis_col == 12) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MACRO_ACT, 0); // Prev Dev
-        if (vis_col == 13) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MACRO_ACT, 1); // Next Dev
+        if (vis_col == 12) { for (uint8_t i = 0; i < 12; i++) macro_snap_a[i] = macro_vals[i]; }
+        if (vis_col == 13) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, macro_snap_a[i]); }
         if (vis_col == 14) {
             macro_dev_on = !macro_dev_on;
             midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MACRO_ACT, 2); // Toggle Dev On/Off
         }
     } else if (vis_row == 1) {
-        if (vis_col == 12) { for (uint8_t i = 0; i < 12; i++) macro_snap_a[i] = macro_vals[i]; }
-        if (vis_col == 13) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, macro_snap_a[i]); }
+        if (vis_col == 12) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MACRO_ACT, 0); // Prev Dev
+        if (vis_col == 13) midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MACRO_ACT, 1); // Next Dev
         if (vis_col == 14) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, (uint8_t)((macro_snap_a[i] * 3 + macro_snap_b[i]) / 4)); }
     } else if (vis_row == 2) {
         if (vis_col == 12) { for (uint8_t i = 0; i < 12; i++) macro_snap_b[i] = macro_vals[i]; }
@@ -287,15 +289,17 @@ static void process_macro_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
         if (vis_col == 14) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, (uint8_t)((macro_snap_a[i] + macro_snap_b[i]) / 2)); }
     } else if (vis_row == 3) {
         if (vis_col == 12) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, (uint8_t)(rand() & 0x7F)); }
-        if (vis_col == 13) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, 64); }
+        if (vis_col == 13) {
+            uint8_t v = (macro_vals[macro_selected] >= 4) ? (macro_vals[macro_selected] - 4) : 0;
+            macro_send_one(macro_selected, v);
+        }
         if (vis_col == 14) { for (uint8_t i = 0; i < 12; i++) macro_send_one(i, (uint8_t)((macro_snap_a[i] + macro_snap_b[i] * 3) / 4)); }
     } else if (vis_row == 4) {
         if (vis_col == 12) {
-            uint8_t v = (macro_vals[macro_selected] >= 4) ? (macro_vals[macro_selected] - 4) : 0;
-            macro_send_one(macro_selected, v);
-        } else if (vis_col == 13) {
             uint8_t v = (macro_vals[macro_selected] <= 123) ? (macro_vals[macro_selected] + 4) : 127;
             macro_send_one(macro_selected, v);
+        } else if (vis_col == 13) {
+            for (uint8_t i = 0; i < 12; i++) macro_send_one(i, 64);
         } else if (vis_col == 14) {
             midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_MACRO_ACT, 3); // Lock/Unlock Device
         }
@@ -686,25 +690,25 @@ static void update_alt_play_leds(void) {
         }
     }
 
-    // Col 14 utility strip: Row 0 = sub-layout color, 1=Oct+, 2=Oct-, 3=Key+, 4=Key-
-    if (alt_layout_sub == 0)      set_vis_led_rgb(14, 0, 0, 220, 255);   // In-Key: Cyan
-    else if (alt_layout_sub == 1) set_vis_led_rgb(14, 0, 255, 160, 0);   // Split: Amber
-    else                          set_vis_led_rgb(14, 0, 200, 60, 255);  // Harmonic Table: Purple
-    set_vis_led_rgb(14, 1, 40, 120, 40);
-    set_vis_led_rgb(14, 2, 120, 40, 40);
-    set_vis_led_rgb(14, 3, 60, 60, 140);
-    set_vis_led_rgb(14, 4, 40, 40, 100);
+    // Col 14 utility strip — unified OCT+(0) & OCT-(1) with Normal mode!
+    set_vis_led_rgb(14, 0, 40, 120, 40);   // OCT +
+    set_vis_led_rgb(14, 1, 120, 40, 40);   // OCT -
+    set_vis_led_rgb(14, 2, 60, 60, 140);   // KEY +
+    set_vis_led_rgb(14, 3, 40, 40, 100);   // KEY -
+    if (alt_layout_sub == 0)      set_vis_led_rgb(14, 4, 0, 220, 255);   // In-Key: Cyan
+    else if (alt_layout_sub == 1) set_vis_led_rgb(14, 4, 255, 160, 0);   // Split: Amber
+    else                          set_vis_led_rgb(14, 4, 200, 60, 255);  // Harmonic Table: Purple
 }
 
 static void process_alt_play_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
     alt_init();
     if (vis_col == 14) {
         if (!pressed) return;
-        if (vis_row == 0) { alt_stop_all(); alt_layout_sub = (alt_layout_sub + 1) % 3; }
-        if (vis_row == 1) { alt_stop_all(); if (octave < 7) octave++; }
-        if (vis_row == 2) { alt_stop_all(); if (octave > 1) octave--; }
-        if (vis_row == 3) setKeyLEDs((int8_t)(key_signature + 1));
-        if (vis_row == 4) setKeyLEDs((int8_t)(key_signature - 1));
+        if (vis_row == 0) { alt_stop_all(); if (octave < 7) octave++; }
+        if (vis_row == 1) { alt_stop_all(); if (octave > 1) octave--; }
+        if (vis_row == 2) setKeyLEDs((int8_t)(key_signature + 1));
+        if (vis_row == 3) setKeyLEDs((int8_t)(key_signature - 1));
+        if (vis_row == 4) { alt_stop_all(); alt_layout_sub = (alt_layout_sub + 1) % 3; }
         return;
     }
     if (pressed) {
@@ -848,20 +852,20 @@ static void update_modal_matrix_leds(void) {
             }
         }
     }
-    set_vis_led_rgb(14, 0, 70, 70, 150);  // Key +
-    set_vis_led_rgb(14, 1, 40, 40, 100);  // Key -
-    set_vis_led_rgb(14, 2, 40, 130, 40);  // Oct +
-    set_vis_led_rgb(14, 3, 130, 40, 40);  // Oct -
+    set_vis_led_rgb(14, 0, 40, 130, 40);  // Oct + (unified with Normal & Alt Play!)
+    set_vis_led_rgb(14, 1, 130, 40, 40);  // Oct -
+    set_vis_led_rgb(14, 2, 70, 70, 150);  // Key +
+    set_vis_led_rgb(14, 3, 40, 40, 100);  // Key -
     set_vis_led_rgb(14, 4, modal_add9 ? 0 : 25, modal_add9 ? 220 : 25, modal_add9 ? 255 : 35); // Add9
 }
 
 static void process_modal_matrix_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
     if (vis_col == 14) {
         if (!pressed) return;
-        if (vis_row == 0) setKeyLEDs((int8_t)(key_signature + 1));
-        if (vis_row == 1) setKeyLEDs((int8_t)(key_signature - 1));
-        if (vis_row == 2 && octave < 6) octave++;
-        if (vis_row == 3 && octave > 1) octave--;
+        if (vis_row == 0 && octave < 6) octave++;
+        if (vis_row == 1 && octave > 1) octave--;
+        if (vis_row == 2) setKeyLEDs((int8_t)(key_signature + 1));
+        if (vis_row == 3) setKeyLEDs((int8_t)(key_signature - 1));
         if (vis_row == 4) modal_add9 = !modal_add9;
         return;
     }

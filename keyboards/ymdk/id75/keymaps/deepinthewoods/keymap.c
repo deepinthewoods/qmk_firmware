@@ -410,17 +410,18 @@ static uint8_t       scale_combo_streak    = 0;
 static uint16_t      scale_combo_timer     = 0;
 
 // Fixed UJAM Style Phrases MIDI note table (Ableton C3=60 -> C2..B2 = 48..59)
-// Layout (x=2 left, x=1 middle, x=0 outer right under RISKY):
-//   y=1: PHR1(48) | PHR2(50) | ADD1(49)
-//   y=2: PHR3(52) | PHR4(53) | ADD2(51)
-//   y=3: PHR5(55) | PHR6(57) | ADD3(54)
-//   y=4: STOP(59) | END(58)  | ADD4(56)
+// Physically right-side-up on desk (y=4 is TOP, y=0 is BOTTOM; x=2 left, x=1 mid, x=0 far-right):
+//   vis_row 0 (y=4 TOP):    PHR1(48) | PHR2(50) | ADD1(49)
+//   vis_row 1 (y=3):        PHR3(52) | PHR4(53) | ADD2(51)
+//   vis_row 2 (y=2):        PHR5(55) | PHR6(57) | ADD3(54)
+//   vis_row 3 (y=1):        RND1(0)  | RND0(0)  | ADD4(56)
+//   vis_row 4 (y=0 BOTTOM): STOP(59) | END(58)  | RISKY(0)
 static const uint8_t UJAM_STYLE_NOTES[MATRIX_ROWS][3] = {
-    { 0,  0,  0},  // y=0: RISKY (x=0), RND0 (x=1), RND1 (x=2)
-    {49, 50, 48},  // y=1: x=0 ADD1(49), x=1 PHR2(50), x=2 PHR1(48)
-    {51, 53, 52},  // y=2: x=0 ADD2(51), x=1 PHR4(53), x=2 PHR3(52)
-    {54, 57, 55},  // y=3: x=0 ADD3(54), x=1 PHR6(57), x=2 PHR5(55)
-    {56, 58, 59},  // y=4: x=0 ADD4(56), x=1 END(58),  x=2 STOP(59)
+    { 0, 58, 59},  // y=0 (BOTTOM): x=0 RISKY(0), x=1 END(58),  x=2 STOP(59)
+    {56,  0,  0},  // y=1:          x=0 ADD4(56), x=1 RND0(0),  x=2 RND1(0)
+    {54, 57, 55},  // y=2:          x=0 ADD3(54), x=1 PHR6(57), x=2 PHR5(55)
+    {51, 53, 52},  // y=3:          x=0 ADD2(51), x=1 PHR4(53), x=2 PHR3(52)
+    {49, 50, 48},  // y=4 (TOP):    x=0 ADD1(49), x=1 PHR2(50), x=2 PHR1(48)
 };
 
 static void stop_all_ujam_keys(void) {
@@ -773,17 +774,17 @@ const int8_t chord_root_offsets[] = {
 };
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-        [0] = LAYOUT_ortho_5x15(RISKY_CHORDS_ENABLE, KEY_CENTER_UP, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2, MI_Ds2, MI_D2, MI_Cs2, MI_C2, MI_B1,
-								SUS2_ENABLE, KEY_CENTER_DOWN, MI_E3, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2,
+        [0] = LAYOUT_ortho_5x15(RISKY_CHORDS_ENABLE, TOGGLE_10, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2, MI_Ds2, MI_D2, MI_Cs2, MI_C2, MI_B1,
+								SUS2_ENABLE, TOGGLE_9, MI_E3, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2,
 								SUS4_ENABLE, TOGGLE_8, MI_A3, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2,
-								OCTAVE_UP, TOGGLE_9, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3,
-								OCTAVE_DOWN, TOGGLE_10, MI_G4, MI_Fs4, MI_F4, MI_E4, MI_Ds4, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3),
+								OCTAVE_DOWN, KEY_CENTER_DOWN, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3,
+								OCTAVE_UP, KEY_CENTER_UP, MI_G4, MI_Fs4, MI_F4, MI_E4, MI_Ds4, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3),
 								
-        [1] = LAYOUT_ortho_5x15(RISKY_CHORDS_ENABLE, RANDOM_CC_0, RANDOM_CC_1, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2, MI_Ds2, MI_D2, MI_Cs2, MI_C2, MI_B1,
-								MI_C1, MI_Cs1, MI_D1, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2,
-								MI_Ds1, MI_E1, MI_F1, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2,
-								MI_Fs1, MI_G1, MI_Gs1, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3,
-								MI_A2, MI_As1, MI_B2, MI_Fs4, MI_F4, MI_E4, MI_Ds4, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3)
+        [1] = LAYOUT_ortho_5x15(RISKY_CHORDS_ENABLE, MI_As1, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2, MI_Ds2, MI_D2, MI_Cs2, MI_C2, MI_B1,
+								MI_A2, RANDOM_CC_0, RANDOM_CC_1, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2, MI_Gs2, MI_G2, MI_Fs2, MI_F2, MI_E2,
+								MI_Fs1, MI_G1, MI_Gs1, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3, MI_Cs3, MI_C3, MI_B2, MI_As2, MI_A2,
+								MI_Ds1, MI_E1, MI_F1, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3, MI_Fs3, MI_F3, MI_E3, MI_Ds3, MI_D3,
+								MI_C1, MI_Cs1, MI_D1, MI_Fs4, MI_F4, MI_E4, MI_Ds4, MI_D4, MI_Cs4, MI_C4, MI_B3, MI_As3, MI_A3, MI_Gs3, MI_G3)
 };
 
 // Stephen Mugglin Major Progression Map (System 0): [safe_or_risky][chord_index][next_chord_slots]
@@ -1912,21 +1913,17 @@ void update_next_chord_leds(void) {
     rgb_matrix_set_color_all(0, 0, 0);
     
     if (LOWER_OCTAVE_MODE) {
-        // Special handling for LOWER_OCTAVE_MODE (UJAM mode)
-        // Turn off row y=0 (RISKY / RND0 / RND1)
-        for (int x = 0; x < 3; x++) {
-            rgb_matrix_set_color(g_led_config.matrix_co[0][x], 0, 0, 0);
-        }
-
-        // Color-code the 3x4 UJAM keyswitch block (y=1..4, x=0..2):
-        //   x=0 (under RISKY): ADD 1..4 -> Purple (120, 40, 180)
-        //   x=1..2, y=1..3:    PHR 1..6 -> Gray (Style bank) / Soft Cyan (Common bank)
-        //   x=2, y=4:          STOP     -> Red (200, 0, 0)
-        //   x=1, y=4:          END      -> Amber (200, 120, 0)
+        // Physically right-side-up UJAM block (y=4 TOP .. y=0 BOTTOM; x=2 left, x=1 mid, x=0 far-right):
+        //   y=4..1, x=0 (above RISKY): ADD 1..4 -> Purple (120, 40, 180)
+        //   y=4..2, x=1..2:            PHR 1..6 -> Gray (Style bank) / Soft Cyan (Common bank)
+        //   y=1, x=1..2:               RND 0/1  -> Dim white (25, 25, 30)
+        //   y=0, x=2:                  STOP     -> Red (200, 0, 0)
+        //   y=0, x=1:                  END      -> Amber (200, 120, 0)
+        //   y=0, x=0:                  RISKY    -> Off
         for (int y = 1; y < MATRIX_ROWS; y++) {
-            rgb_matrix_set_color(g_led_config.matrix_co[y][0], 120, 40, 180);  // ADD 1..4
+            rgb_matrix_set_color(g_led_config.matrix_co[y][0], 120, 40, 180);  // ADD 4..1
         }
-        for (int y = 1; y <= 3; y++) {
+        for (int y = 2; y <= 4; y++) {
             for (int x = 1; x <= 2; x++) {
                 if (ujam_common_bank) {
                     rgb_matrix_set_color(g_led_config.matrix_co[y][x], 60, 150, 180);  // Common bank
@@ -1935,8 +1932,11 @@ void update_next_chord_leds(void) {
                 }
             }
         }
-        rgb_matrix_set_color(g_led_config.matrix_co[4][2], 200, 0, 0);    // STOP
-        rgb_matrix_set_color(g_led_config.matrix_co[4][1], 200, 120, 0);  // END
+        rgb_matrix_set_color(g_led_config.matrix_co[1][1], 25, 25, 30);   // RND 0
+        rgb_matrix_set_color(g_led_config.matrix_co[1][2], 25, 25, 30);   // RND 1
+        rgb_matrix_set_color(g_led_config.matrix_co[0][2], 200, 0, 0);    // STOP (bottom-left of 3x5)
+        rgb_matrix_set_color(g_led_config.matrix_co[0][1], 200, 120, 0);  // END
+        rgb_matrix_set_color(g_led_config.matrix_co[0][0], 0, 0, 0);      // RISKY
         
         // Handle remaining columns (x=3+) normally (probability-shaded in Markov modes)
         for (int y = 0; y < MATRIX_ROWS; y++) {
@@ -1974,30 +1974,30 @@ void update_next_chord_leds(void) {
 
         // When risky key is held in layout 1, show the exact same shift LEDs on cols 0-1 as Normal mode:
         //   x=0, y=1..2: Genre color (GEN-/GEN+)
-        //   x=0, y=3..4: Extra octaves color (EXT+/EXT-)
-        //   x=1, y=2..4: 9th / 11th / 13th extension toggle states
+        //   x=0, y=3..4: Extra octaves color (EXT-/EXT+)
+        //   x=1, y=2..0: 9th / 11th / 13th extension toggle states
         if (risky_mode) {
             uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
-            set_xy_led(0, 1, system_color);  // ADD1 position (GEN -)
-            set_xy_led(0, 2, system_color);  // ADD2 position (GEN +)
+            set_xy_led(0, 1, system_color);  // ADD4 position (GEN -)
+            set_xy_led(0, 2, system_color);  // ADD3 position (GEN +)
 
             rgb_matrix_set_color(g_led_config.matrix_co[3][0], 0, 0, 0);
             rgb_matrix_set_color(g_led_config.matrix_co[4][0], 0, 0, 0);
             if (extra_octaves > 0) {
                 uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extra_octaves) - 1;
-                set_xy_led(0, 3, extraOctColor);
+                set_xy_led(0, 4, extraOctColor);  // EXT + (top-right)
             } else if (extra_octaves < 0) {
                 uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extra_octaves) - 1;
-                set_xy_led(0, 4, extraOctColor);
+                set_xy_led(0, 3, extraOctColor);  // EXT -
             }
 
-            rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
-            rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
-            rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0); // 9th
+            rgb_matrix_set_color(g_led_config.matrix_co[1][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0); // 11th
+            rgb_matrix_set_color(g_led_config.matrix_co[0][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0); // 13th
 
-            // Show UJAM custom CC 80 / CC 81 toggle states on PHR3 (y=2,x=2) & PHR5 (y=3,x=2)
-            rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
-            rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
+            // Show UJAM custom CC 80 / CC 81 toggle states on PHR3 (y=3,x=2) & PHR5 (y=2,x=2)
+            rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
         }
     } else {
         // Normal mode (probability-shaded in Markov modes)
@@ -2051,46 +2051,46 @@ void update_next_chord_leds(void) {
         uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extraOctaveIndex) - 1;
 
         if (risky_mode) {
-            // Display extra octaves when risky mode is active
+            // Display extra octaves when risky mode is active (y=4 TOP = EXT+, y=3 = EXT-)
             if (extra_octaves < 0) {
-                set_xy_led(0, 4, extraOctColor);
-            } else if (extra_octaves > 0) {
                 set_xy_led(0, 3, extraOctColor);
+            } else if (extra_octaves > 0) {
+                set_xy_led(0, 4, extraOctColor);
             }
-            // Display current system color on SUS2 and SUS4 buttons in risky mode
+            // Display current system color on SUS2 (y=1) and SUS4 (y=2) buttons in risky mode
             uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
             set_xy_led(0, 1, system_color);  // SUS2 button shows current system
             set_xy_led(0, 2, system_color);  // SUS4 button shows current system
         } else {
-            // Display normal octave when risky mode is not active
+            // Display normal octave when risky mode is not active (y=4 TOP = OCT+, y=3 = OCT-)
             if (colorIndex < 0) {
-                set_xy_led(0, 4, octColor);
-            } else if (colorIndex > 0) {
                 set_xy_led(0, 3, octColor);
+            } else if (colorIndex > 0) {
+                set_xy_led(0, 4, octColor);
             }
         }
 
         if (risky_mode) {
-            // While holding RISKY, show current scale family color on KEY+ (1,0) & KEY- (1,1)
+            // While holding RISKY, show current scale family color on KEY+ (1,4 TOP) & KEY- (1,3)
             int8_t fam = get_scale_family_index(current_scale_mask);
             if (fam >= 0) {
-                set_xy_led(1, 0, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);
-                set_xy_led(1, 1, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);
+                set_xy_led(1, 4, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);
+                set_xy_led(1, 3, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);
             } else {
-                rgb_matrix_set_color(g_led_config.matrix_co[0][1], 180, 180, 180);
-                rgb_matrix_set_color(g_led_config.matrix_co[1][1], 180, 180, 180);
+                rgb_matrix_set_color(g_led_config.matrix_co[4][1], 180, 180, 180);
+                rgb_matrix_set_color(g_led_config.matrix_co[3][1], 180, 180, 180);
             }
 
-            // While holding RISKY, show 9th / 11th / 13th extension toggle states on 3rd / 5th / 7th LEDs
+            // While holding RISKY, show 9th / 11th / 13th extension toggle states on 3 (y=2) / 5 (y=1) / 7 (y=0)
             rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0);
-            rgb_matrix_set_color(g_led_config.matrix_co[3][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
-            rgb_matrix_set_color(g_led_config.matrix_co[4][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[1][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[0][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0);
         } else {
-            set_xy_led(1, 0, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 1, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 3, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
-            set_xy_led(1, 4, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 4, toggle_states[5] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 3, toggle_states[6] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+            set_xy_led(1, 2, toggle_states[7] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF); // 3
+            set_xy_led(1, 1, toggle_states[8] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF); // 5
+            set_xy_led(1, 0, toggle_states[9] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF); // 7
         }
     }
 }
@@ -3317,15 +3317,22 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 
-    // UJAM Mode: rightmost 3 columns (x=0..2), rows y=1..4 send fixed single-note keyswitches
-    // (Style Phrases 48..59 by default, or Common Phrases 36..47 when ujam_common_bank is toggled)
-    if (LOWER_OCTAVE_MODE && record->event.key.col < 3 && record->event.key.row >= 1) {
+    // UJAM Mode: rightmost 3 columns (x=0..2), excluding RISKY (r=0,c=0) and RND0/RND1 (r=1,c=1..2)
+    // Physically right-side-up (r=4 TOP .. r=0 BOTTOM):
+    //   r=4 (TOP):    PHR1 [NORM] (c=2), PHR2 (c=1), ADD1 [EXT+] (c=0)
+    //   r=3:          PHR3 [CC80] (c=2), PHR4 (c=1), ADD2 [EXT-] (c=0)
+    //   r=2:          PHR5 [CC81] (c=2), PHR6 [9] (c=1), ADD3 [GEN+] (c=0)
+    //   r=1:          RND1 (c=2), RND0 (c=1), ADD4 [GEN-] (c=0)
+    //   r=0 (BOTTOM): STOP [BANK] (c=2), END [13] (c=1), RISKY (c=0)
+    if (LOWER_OCTAVE_MODE && record->event.key.col < 3 &&
+        !(record->event.key.row == 0 && record->event.key.col == 0) &&
+        !(record->event.key.row == 1 && (record->event.key.col == 1 || record->event.key.col == 2))) {
         uint8_t r = record->event.key.row;
         uint8_t c = record->event.key.col;
 
         if (record->event.pressed) {
-            // RISKY + PHR1 (r=1, c=2): Temporarily switch to Normal right-hand controls until next RISKY press
-            if (risky_mode && r == 1 && c == 2) {
+            // RISKY + PHR1 (r=4, c=2): Temporarily switch to Normal right-hand controls until next RISKY press
+            if (risky_mode && r == 4 && c == 2) {
                 stop_all_ujam_keys();
                 ujam_normal_override = true;
                 LOWER_OCTAVE_MODE    = false;
@@ -3335,22 +3342,22 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 update_next_chord_leds();
                 return false;
             }
-            // RISKY + PHR3 (r=2, c=2): Toggle UJAM custom CC 80 (0/127)
-            if (risky_mode && r == 2 && c == 2) {
+            // RISKY + PHR3 (r=3, c=2): Toggle UJAM custom CC 80 (0/127)
+            if (risky_mode && r == 3 && c == 2) {
                 ujam_cc_toggles[0] = !ujam_cc_toggles[0];
                 midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_UJAM_1, ujam_cc_toggles[0] ? 127 : 0);
                 update_next_chord_leds();
                 return false;
             }
-            // RISKY + PHR5 (r=3, c=2): Toggle UJAM custom CC 81 (0/127)
-            if (risky_mode && r == 3 && c == 2) {
+            // RISKY + PHR5 (r=2, c=2): Toggle UJAM custom CC 81 (0/127)
+            if (risky_mode && r == 2 && c == 2) {
                 ujam_cc_toggles[1] = !ujam_cc_toggles[1];
                 midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_UJAM_2, ujam_cc_toggles[1] ? 127 : 0);
                 update_next_chord_leds();
                 return false;
             }
-            // RISKY + STOP (r=4, c=2): Toggle Style (48..59) vs Common (36..47) keyswitch bank
-            if (risky_mode && r == 4 && c == 2) {
+            // RISKY + STOP (r=0, c=2): Toggle Style (48..59) vs Common (36..47) keyswitch bank
+            if (risky_mode && r == 0 && c == 2) {
                 stop_all_ujam_keys();
                 ujam_common_bank = !ujam_common_bank;
                 update_next_chord_leds();
@@ -3378,19 +3385,19 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     update_next_chords();
                     update_next_chord_leds();
                     return false;
-                } else if (r == 3) {  // EXT + (same as OCT+)
-                    extra_octaves = (extra_octaves + 1 > 3) ? 3 : extra_octaves + 1;
+                } else if (r == 3) {  // EXT - (same as OCT-)
+                    extra_octaves = (extra_octaves - 1 < 0) ? 0 : extra_octaves - 1;
                     update_next_chord_leds();
                     return false;
-                } else if (r == 4) {  // EXT - (same as OCT-)
-                    extra_octaves = (extra_octaves - 1 < 0) ? 0 : extra_octaves - 1;
+                } else if (r == 4) {  // EXT + (same as OCT+)
+                    extra_octaves = (extra_octaves + 1 > 3) ? 3 : extra_octaves + 1;
                     update_next_chord_leds();
                     return false;
                 }
             }
-            if (risky_mode && c == 1 && r >= 2 && r <= 4) {
-                // 9th / 11th / 13th chord extension toggles (same keys as 3 / 5 / 7 in Normal mode)
-                uint8_t ext_idx = r - 2;  // 0=9th, 1=11th, 2=13th
+            if (risky_mode && c == 1 && (r == 2 || r == 0)) {
+                // 9th (r=2) / 13th (r=0) chord extension toggles (same keys as 3 / 7 in Normal mode)
+                uint8_t ext_idx = (r == 2) ? 0 : 2;
                 ext_toggle_states[ext_idx] = !ext_toggle_states[ext_idx];
                 midi_send_cc(&midi_device, midi_config.channel, MIDI_CC_EXT_9TH + ext_idx, ext_toggle_states[ext_idx] ? 127 : 0);
                 update_next_chord_leds();
