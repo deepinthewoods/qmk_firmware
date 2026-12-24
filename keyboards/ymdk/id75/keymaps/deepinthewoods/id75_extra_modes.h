@@ -1118,3 +1118,233 @@ static void process_poly_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
         poly_steps[vis_row] ^= (1U << vis_col);
     }
 }
+
+// ============================================================================
+// MODE 19: Classic Suzuki Omnichord Mode (Circle-of-Fifths + Dual Strumplate!)
+// ============================================================================
+// Cols 0..11 (12 Circle-of-Fifths roots: Db, Ab, Eb, Bb, F, C, G, D, A, E, B, F#)
+// Rows 0..4  (5 Chord Qualities):
+//   Row 0: Major      (Maj)
+//   Row 1: Minor      (Min)
+//   Row 2: Dominant 7 (7)
+//   Row 3: Major 7    (Maj7)
+//   Row 4: Minor 7    (Min7)
+//   Multi-button Omnichord combos (hold 2 qualities on same root col):
+//     Maj + Min = Diminished (dim7) | Maj + 7 = Augmented (aug) | Min + 7 = Sus4!
+// Col 12 (Controls):
+//   Row 0: PAD ON/OFF (chord pad plays when chord key pressed)
+//   Row 1: HOLD/MEM   (Omnichord Chord Memory latch)
+//   Row 2: OCT +
+//   Row 3: OCT -
+//   Row 4: STOP       (instant silence for pad + ringing strumplate strings)
+// Cols 13 & 14 (Dual Vertical Strumplate — 5 rows each, Row 0 high -> Row 4 low):
+//   Col 13 (Left strum col):  Warm core chord tones at soft/medium velocity (vel 82)
+//   Col 14 (Right strum col): Bright +1 octave / accent sheen at high velocity (vel 124)
+//   Strum either column or BOTH together for massive 10-note cascading Omnichord sweeps!
+static const uint8_t OMNI_COF_ROOTS[12] = {
+    1, 8, 3, 10, 5, 0, 7, 2, 9, 4, 11, 6   // Db, Ab, Eb, Bb, F, C, G, D, A, E, B, F#
+};
+
+// Intervals for each quality: 0=Maj, 1=Min, 2=Dom7, 3=Maj7, 4=Min7, 5=Dim7, 6=Aug, 7=Sus4
+static const int8_t OMNI_CHORD_IVS[8][5] = {
+    {0, 4, 7, 12, 16},  // 0: Maj
+    {0, 3, 7, 12, 15},  // 1: Min
+    {0, 4, 7, 10, 14},  // 2: Dom7 (+9th top)
+    {0, 4, 7, 11, 14},  // 3: Maj7 (+9th top)
+    {0, 3, 7, 10, 14},  // 4: Min7 (+9th top)
+    {0, 3, 6,  9, 12},  // 5: Dim7 (Maj + Min)
+    {0, 4, 8, 12, 16},  // 6: Aug  (Maj + 7)
+    {0, 5, 7, 12, 17},  // 7: Sus4 (Min + 7)
+};
+
+static uint8_t  omni_root_col       = 5;     // Default C (index 5 in Circle of Fifths)
+static uint8_t  omni_quality        = 0;     // 0..7
+static uint8_t  omni_held_row_mask  = 0;     // Bitmask of quality rows currently held on omni_root_col
+static bool     omni_pad_enabled    = true;
+static bool     omni_memory_latch   = false;
+static uint8_t  omni_pad_notes[4]   = {0};
+static uint8_t  omni_pad_count      = 0;
+
+// Ringing strumplate note auto-decay pool (10 strings: 2 cols x 5 rows)
+static int16_t  omni_str_note[2][5] = {{-1,-1,-1,-1,-1}, {-1,-1,-1,-1,-1}};
+static uint32_t omni_str_off[2][5]  = {{0,0,0,0,0}, {0,0,0,0,0}};
+static uint16_t omni_str_glow[2][5] = {{0,0,0,0,0}, {0,0,0,0,0}};
+
+static void omni_stop_pad(void) {
+    for (uint8_t i = 0; i < omni_pad_count; i++) {
+        midi_send_noteoff(&midi_device, 0, omni_pad_notes[i], 0);
+    }
+    omni_pad_count = 0;
+}
+
+static void omni_stop_strings(void) {
+    for (uint8_t sc = 0; sc < 2; sc++) {
+        for (uint8_t r = 0; r < 5; r++) {
+            if (omni_str_note[sc][r] >= 0) {
+                midi_send_noteoff(&midi_device, 0, (uint8_t)omni_str_note[sc][r], 0);
+                omni_str_note[sc][r] = -1;
+                omni_str_off[sc][r]  = 0;
+            }
+        }
+    }
+}
+
+static void omni_stop_all(void) {
+    omni_stop_pad();
+    omni_stop_strings();
+    omni_held_row_mask = 0;
+}
+
+static void omni_play_pad(void) {
+    omni_stop_pad();
+    if (!omni_pad_enabled) return;
+    int16_t base = (int16_t)(octave * 12) + (int16_t)OMNI_COF_ROOTS[omni_root_col];
+    uint8_t cnt  = (omni_quality <= 1 || omni_quality == 6 || omni_quality == 7) ? 3 : 4;
+    for (uint8_t i = 0; i < cnt && omni_pad_count < 4; i++) {
+        int16_t n = base + OMNI_CHORD_IVS[omni_quality][i];
+        if (n >= 0 && n <= 127) {
+            omni_pad_notes[omni_pad_count++] = (uint8_t)n;
+            midi_send_noteon(&midi_device, 0, (uint8_t)n, 78);
+        }
+    }
+}
+
+static void omni_tick(void) {
+    uint32_t now = timer_read32();
+    for (uint8_t sc = 0; sc < 2; sc++) {
+        for (uint8_t r = 0; r < 5; r++) {
+            if (omni_str_note[sc][r] >= 0 && (int32_t)(now - omni_str_off[sc][r]) >= 0) {
+                midi_send_noteoff(&midi_device, 0, (uint8_t)omni_str_note[sc][r], 0);
+                omni_str_note[sc][r] = -1;
+                omni_str_off[sc][r]  = 0;
+            }
+        }
+    }
+}
+
+static void update_omni_leds(void) {
+    rgb_matrix_set_color_all(0, 0, 0);
+
+    // 12 Circle-of-Fifths chord columns x 5 quality rows
+    static const uint8_t Q_RGB[5][3] = {
+        { 70, 175, 255},  // Row 0 Maj: Sky Blue
+        {255, 130,  40},  // Row 1 Min: Warm Amber
+        {170,  70, 255},  // Row 2 7: Purple
+        { 60, 230, 180},  // Row 3 Maj7: Mint
+        {255,  70, 150},  // Row 4 Min7: Rose
+    };
+
+    for (uint8_t c = 0; c < 12; c++) {
+        uint8_t root_pc  = OMNI_COF_ROOTS[c];
+        uint8_t rel      = (uint8_t)((root_pc + 12 - key_signature) % 12);
+        bool    is_key   = (rel == 0);
+        bool    in_sc    = is_in_scale(rel);
+
+        for (uint8_t r = 0; r < 5; r++) {
+            bool is_active = (c == omni_root_col) &&
+                             ((omni_quality == r) ||
+                              (omni_quality == 5 && (r == 0 || r == 1)) ||
+                              (omni_quality == 6 && (r == 0 || r == 2)) ||
+                              (omni_quality == 7 && (r == 1 || r == 2)));
+            if (is_active) {
+                set_vis_led_rgb(c, r, 255, 255, 255);  // Active latched chord: bright white
+            } else if (is_key && r == 0) {
+                set_vis_led_rgb(c, r, 150, 200, 255);  // Tonic landmark (I)
+            } else if (in_sc) {
+                set_vis_led_rgb(c, r, Q_RGB[r][0] / 5, Q_RGB[r][1] / 5, Q_RGB[r][2] / 5);
+            } else {
+                set_vis_led_rgb(c, r, Q_RGB[r][0] / 14, Q_RGB[r][1] / 14, Q_RGB[r][2] / 14);
+            }
+        }
+    }
+
+    // Col 12 Controls: PAD, HOLD, OCT+, OCT-, STOP
+    set_vis_led_rgb(12, 0, 0, omni_pad_enabled ? 220 : 35, omni_pad_enabled ? 120 : 25);
+    set_vis_led_rgb(12, 1, omni_memory_latch ? 255 : 40, omni_memory_latch ? 180 : 30, 0);
+    set_vis_led_rgb(12, 2, 40, 120, 40);
+    set_vis_led_rgb(12, 3, 120, 40, 40);
+    set_vis_led_rgb(12, 4, 200, 25, 0);  // STOP
+
+    // Cols 13 & 14 Dual Vertical Strumplate (Col 13 = warm soft/mid cyan-gold, Col 14 = bright accent gold-pink)
+    for (uint8_t r = 0; r < 5; r++) {
+        bool glow0 = (omni_str_glow[0][r] != 0 && timer_elapsed(omni_str_glow[0][r]) < 320);
+        bool glow1 = (omni_str_glow[1][r] != 0 && timer_elapsed(omni_str_glow[1][r]) < 320);
+
+        if (glow0) set_vis_led_rgb(13, r, 180, 255, 255);
+        else       set_vis_led_rgb(13, r, 20, 75, 95);     // Left strumplate: calm cool teal
+
+        if (glow1) set_vis_led_rgb(14, r, 255, 240, 150);
+        else       set_vis_led_rgb(14, r, 95, 55, 15);     // Right strumplate: warm bright amber-gold
+    }
+}
+
+static void process_omni_key(uint8_t vis_row, uint8_t vis_col, bool pressed) {
+    // Cols 0..11: 12 Circle-of-Fifths chord buttons
+    if (vis_col < 12) {
+        if (pressed) {
+            if (vis_col != omni_root_col) {
+                omni_root_col      = vis_col;
+                omni_held_row_mask = 0;
+            }
+            omni_held_row_mask |= (uint8_t)(1U << vis_row);
+
+            // Classic Omnichord multi-button quality combos!
+            if ((omni_held_row_mask & 0x03U) == 0x03U)      omni_quality = 5; // Maj + Min = Dim7
+            else if ((omni_held_row_mask & 0x05U) == 0x05U) omni_quality = 6; // Maj + 7   = Aug
+            else if ((omni_held_row_mask & 0x06U) == 0x06U) omni_quality = 7; // Min + 7   = Sus4
+            else                                            omni_quality = vis_row;
+
+            omni_play_pad();
+        } else {
+            if (vis_col == omni_root_col) {
+                omni_held_row_mask &= (uint8_t)~(1U << vis_row);
+                if (omni_held_row_mask == 0 && !omni_memory_latch) {
+                    omni_stop_pad();
+                }
+            }
+        }
+        return;
+    }
+
+    // Col 12: Controls
+    if (vis_col == 12) {
+        if (!pressed) return;
+        if (vis_row == 0) {
+            omni_pad_enabled = !omni_pad_enabled;
+            if (!omni_pad_enabled) omni_stop_pad();
+        } else if (vis_row == 1) {
+            omni_memory_latch = !omni_memory_latch;
+            if (!omni_memory_latch && omni_held_row_mask == 0) omni_stop_pad();
+        } else if (vis_row == 2 && octave < 6) {
+            octave++;
+        } else if (vis_row == 3 && octave > 1) {
+            octave--;
+        } else if (vis_row == 4) {
+            omni_stop_all();
+        }
+        return;
+    }
+
+    // Cols 13 & 14: Dual Vertical Strumplate (Row 0 = high .. Row 4 = low)
+    if (vis_col == 13 || vis_col == 14) {
+        if (!pressed) return;
+        uint8_t sc  = vis_col - 13;       // 0 = left col (soft/warm core), 1 = right col (loud/+1 oct bright accent)
+        uint8_t idx = 4 - vis_row;        // 0 (bottom/low) .. 4 (top/high)
+
+        // Retrigger cleanly if string is still ringing
+        if (omni_str_note[sc][vis_row] >= 0) {
+            midi_send_noteoff(&midi_device, 0, (uint8_t)omni_str_note[sc][vis_row], 0);
+        }
+
+        int16_t base = (int16_t)((octave + (sc == 1 ? 2 : 1)) * 12) + (int16_t)OMNI_COF_ROOTS[omni_root_col];
+        int16_t note = base + OMNI_CHORD_IVS[omni_quality][idx];
+        while (note < 24) note += 12;
+        while (note > 118) note -= 12;
+
+        uint8_t vel = (sc == 0) ? (uint8_t)(76 + idx * 4) : (uint8_t)(116 + idx * 2);
+        midi_send_noteon(&midi_device, 0, (uint8_t)note, vel);
+        omni_str_note[sc][vis_row] = note;
+        omni_str_off[sc][vis_row]  = timer_read32() + 650UL;  // Natural SonicStrings harp ring-out
+        omni_str_glow[sc][vis_row] = timer_read();
+    }
+}

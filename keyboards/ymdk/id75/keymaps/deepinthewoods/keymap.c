@@ -203,7 +203,8 @@ typedef enum {
     MODE_GRAVITY_ORBITS = 16,
     MODE_RAIN_PINBALL   = 17,
     MODE_SANDPILE       = 18,
-    MODE_COUNT          = 19,
+    MODE_OMNICHORD      = 19,
+    MODE_COUNT          = 20,
 } device_mode_t;
 
 static inline bool is_generative_mode(device_mode_t m) {
@@ -1757,6 +1758,7 @@ static const mode_picker_entry_t MODE_PICKER_ENTRIES[] = {
     {1, 1, MODE_MODAL_MATRIX,   false, 255, 100,   0}, // Orange: Modal Brightness Matrix
     {1, 2, MODE_STRUM_HARP,     false, 255,  50, 170}, // Hot Pink: Omnichord Strum Harp
     {1, 3, MODE_POLYMETRIC,     false, 160,  50, 255}, // Violet: 5-Lane Polymetric (1..15)
+    {1, 4, MODE_OMNICHORD,      false, 255, 110, 210}, // Rose: Classic Omnichord + Dual Strumplate
     // Row 2: Part 2 (#5 Full-75-Key Audience Physics & Cellular Automata Suite)
     {2, 0, MODE_BOUNCING_BALLS, false, 110, 255,   0}, // Lime: Bouncing Balls
     {2, 1, MODE_GAME_OF_LIFE,   false,   0, 210, 165}, // Teal: Game of Life / Automata
@@ -1864,6 +1866,10 @@ void update_next_chord_leds(void) {
     }
     if (current_mode == MODE_POLYMETRIC) {
         update_poly_leds();
+        return;
+    }
+    if (current_mode == MODE_OMNICHORD) {
+        update_omni_leds();
         return;
     }
     if (is_generative_mode(current_mode)) {
@@ -2069,6 +2075,7 @@ void set_device_mode(device_mode_t new_mode) {
     alt_stop_all();
     modal_stop_chord();
     strum_stop_all();
+    omni_stop_all();
     mseq_stop_sounding();
     poly_stop_all();
     gen_stop_all_notes();
@@ -2648,6 +2655,8 @@ void housekeeping_task_user(void) {
         mseq_tick();
     } else if (current_mode == MODE_POLYMETRIC) {
         poly_tick();
+    } else if (current_mode == MODE_OMNICHORD) {
+        omni_tick();
     } else if (is_generative_mode(current_mode)) {
         gen_tick_active(current_mode);
     }
@@ -2980,6 +2989,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     }
     if (current_mode == MODE_POLYMETRIC) {
         process_poly_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
+        return false;
+    }
+    if (current_mode == MODE_OMNICHORD) {
+        process_omni_key(mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
         return false;
     }
     if (is_generative_mode(current_mode)) {
