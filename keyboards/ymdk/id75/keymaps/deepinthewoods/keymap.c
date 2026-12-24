@@ -90,6 +90,7 @@ static uint8_t       drum_selected_pad     = 0;
 static uint8_t       drum_loaded_pads_mask = 0xFF;
 static uint8_t       drum_playhead_step    = DRUM_PLAYHEAD_STOPPED;
 static bool          ujam_common_bank      = false;  // false = Style Phrases (48..59), true = Common Phrases (36..47)
+static bool          ujam_normal_override  = false;  // RISKY + PHR1 temporarily shows Normal right-hand controls until next RISKY press
 static uint8_t       ujam_held_notes[MATRIX_ROWS][3] = {{0}};
 
 // Fixed UJAM Style Phrases MIDI note table (Ableton C3=60 -> C2..B2 = 48..59)
@@ -1110,7 +1111,12 @@ void update_next_chord_leds(void) {
         }
 
         // Normal toggle and octave LEDs
-        set_xy_led(0, 0, toggle_states[0] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        if (current_mode == MODE_UJAM && ujam_normal_override) {
+            // Purple reminder on RISKY key: tap RISKY to return to UJAM keys
+            rgb_matrix_set_color(g_led_config.matrix_co[0][0], 120, 40, 180);
+        } else {
+            set_xy_led(0, 0, toggle_states[0] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
+        }
         set_xy_led(0, 1, toggle_states[1] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
         set_xy_led(0, 2, toggle_states[2] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
 
@@ -1163,6 +1169,7 @@ void set_device_mode(device_mode_t new_mode) {
 
     stop_all_held_chords();
     stop_all_ujam_keys();
+    ujam_normal_override = false;
     risky_mode = false;
     sus2_active = false;
     sus4_active = false;
@@ -1701,6 +1708,17 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         uint8_t c = record->event.key.col;
 
         if (record->event.pressed) {
+            // RISKY + PHR1 (r=1, c=2): Temporarily switch to Normal right-hand controls until next RISKY press
+            if (risky_mode && r == 1 && c == 2) {
+                stop_all_ujam_keys();
+                ujam_normal_override = true;
+                LOWER_OCTAVE_MODE    = false;
+                layer_off(1);
+                risky_mode           = false;
+                update_next_chords();
+                update_next_chord_leds();
+                return false;
+            }
             // RISKY + ADD1 (r=1, c=0): Genre / System Down (same key as SUS2 in Normal mode)
             if (risky_mode && r == 1 && c == 0) {
                 if (current_system > 0) {
@@ -1833,6 +1851,17 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             return false;
         case RISKY_CHORDS_ENABLE:
             if (record->event.pressed) {
+                if (current_mode == MODE_UJAM && ujam_normal_override) {
+                    // Return to UJAM special keys on next RISKY press
+                    stop_all_held_chords();
+                    ujam_normal_override = false;
+                    LOWER_OCTAVE_MODE    = true;
+                    layer_on(1);
+                    risky_mode           = false;
+                    update_next_chords();
+                    update_next_chord_leds();
+                    return false;
+                }
                 risky_mode = true;
                 update_next_chords();
                 update_next_chord_leds();
