@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID75 4×6 Thermal Label (1:1 Square Keys)</title>
+<title>ID75 4×6 Thermal Label (Combined 3×5, 1:1 Square Keys)</title>
 <style>
   @page {
     size: 4in 6in;
@@ -13,7 +13,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: "Helvetica Neue", "Segoe UI", Arial, sans-serif;
     background: #fff;
     color: #000;
     padding: 8px;
@@ -33,9 +33,9 @@
   .toolbar button {
     background: #fff;
     color: #000;
-    border: 2px solid #000;
+    border: 1.5px solid #000;
     padding: 4px 12px;
-    font-weight: 800;
+    font-weight: 600;
     cursor: pointer;
   }
 
@@ -44,7 +44,7 @@
     width: 101.6mm;
     height: 152.4mm;
     border: 1px dashed #000;
-    padding: 3.5mm 2mm;
+    padding: 4mm 0;
     background: #fff;
     display: flex;
     flex-direction: column;
@@ -52,25 +52,8 @@
     align-items: center;
   }
 
-  .top-row {
-    width: 97.6mm;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-  }
-
-  /* Exact 1u Cherry MX square pitch: 19.05mm x 19.05mm (0.75in x 0.75in) */
-  /* Normal 2x5 = 38.10mm x 95.25mm | UJAM 3x5 = 57.15mm x 95.25mm | Gap = 2.35mm */
-  .grid-2 {
-    width: 38.10mm;
-    height: 95.25mm;
-    display: grid;
-    grid-template-columns: repeat(2, 19.05mm);
-    grid-template-rows: repeat(5, 19.05mm);
-    border-top: 1px dashed #000;
-    border-left: 1px dashed #000;
-  }
-
+  /* Single combined 3x5 grid — exact 1u Cherry MX square pitch: 19.05mm x 19.05mm */
+  /* Total size: 57.15mm x 95.25mm */
   .grid-3 {
     width: 57.15mm;
     height: 95.25mm;
@@ -86,76 +69,96 @@
     border-bottom: 1px dashed #000;
     background: #fff;
     color: #000;
-    padding: 0.6mm;
+    padding: 0.9mm 0.5mm;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: space-between;
     align-items: center;
     text-align: center;
     line-height: 1;
     overflow: hidden;
   }
 
-  /* Maximized fonts inside 19.05mm x 19.05mm square keys */
+  /* UJAM-only column (left col) and RISKY key center vertically nicely */
+  .k.ujam-only {
+    justify-content: center;
+    gap: 1.8mm;
+  }
+
+  .k.risky-key {
+    justify-content: center;
+  }
+
+  /* UJAM top label: lighter/thinner font */
+  .k .u {
+    font-size: 7.4pt;
+    font-weight: 400;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8mm;
+  }
+
+  .k.ujam-only .u {
+    font-size: 9pt;
+    font-weight: 400;
+  }
+
+  /* Normal primary label: crisp medium-bold, thinner than heavy block */
   .k .m {
-    font-size: 12.5pt;
-    font-weight: 900;
-    letter-spacing: -0.4px;
+    font-size: 10.5pt;
+    font-weight: 600;
+    letter-spacing: -0.3px;
     white-space: nowrap;
   }
 
-  .k.big .m {
-    font-size: 15pt;
-    letter-spacing: -0.5px;
-  }
-
-  .k.dual .m {
-    font-size: 11.5pt;
-    letter-spacing: -0.4px;
-  }
-
   .k.num .m {
-    font-size: 15pt;
+    font-size: 12.5pt;
     letter-spacing: 0;
-  }
-
-  .k.num .s {
-    font-size: 11.5pt;
-    padding: 0.4mm 1.8mm;
   }
 
   /* Solid square outline for RISKY-hold secondary functions */
   .k .s {
-    font-size: 9.2pt;
-    font-weight: 900;
-    letter-spacing: -0.4px;
-    margin-top: 1.2mm;
-    padding: 0.6mm 1.1mm;
-    border: 1.6px solid #000;
+    font-size: 7.8pt;
+    font-weight: 500;
+    letter-spacing: -0.2px;
+    padding: 0.45mm 0.9mm;
+    border: 1.2px solid #000;
     background: #fff;
     color: #000;
     white-space: nowrap;
   }
 
+  .k .s.sm {
+    font-size: 6pt;
+    padding: 0.25mm 0.55mm;
+    border: 1px solid #000;
+  }
+
+  .k.num .s {
+    font-size: 8.8pt;
+    padding: 0.35mm 1.4mm;
+  }
+
   /* RISKY key: solid square outline around label */
   .k.risky-key .m {
-    font-size: 10.5pt;
-    letter-spacing: -0.3px;
-    border: 2px solid #000;
-    padding: 1.6mm 1mm;
+    font-size: 10pt;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    border: 1.5px solid #000;
+    padding: 1.5mm 1mm;
   }
 
-  /* Bottom 3x6 color guide (Color | Genre | Scale) as a clean dashed grid */
-  .bottom-wrap {
-    width: 97.6mm;
-  }
-
+  /* Bottom 3x6 color guide (Color | Genre | Scale) aligned flush with 3x5 key grid */
   .color-grid {
-    font-size: 10.5pt;
-    font-weight: 900;
-    letter-spacing: -0.3px;
+    width: 57.15mm;
+    font-size: 8pt;
+    font-weight: 400;
+    letter-spacing: -0.2px;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, 19.05mm);
     border-top: 1px dashed #000;
     border-left: 1px dashed #000;
   }
@@ -163,8 +166,9 @@
   .color-grid span {
     border-right: 1px dashed #000;
     border-bottom: 1px dashed #000;
-    padding: 1.5mm 1.8mm;
+    padding: 1.5mm 0.8mm;
     white-space: nowrap;
+    text-align: center;
   }
 
   @media print {
@@ -177,64 +181,100 @@
 <body>
 
 <div class="toolbar">
-  <span><strong>4×6 in Thermal Label</strong> — Print at <strong>100% scale</strong> (each key = exact 19.05 × 19.05 mm 1u square)</span>
+  <span><strong>4×6 in Thermal Label</strong> — Print at <strong>100% scale</strong> (19.05 × 19.05 mm 1u keys, single 3×5 strip)</span>
   <button onclick="window.print()">Print</button>
 </div>
 
 <div class="sheet">
-  <div class="top-row">
-    <!-- NORMAL RIGHT 2 COLUMNS (exact 38.10mm x 95.25mm) -->
-    <div class="grid-2">
-      <div class="k dual"><div class="m">KEY+</div><div class="s">MOD+</div></div>
-      <div class="k risky-key"><div class="m">RISKY</div></div>
-
-      <div class="k dual"><div class="m">KEY−</div><div class="s">MOD−</div></div>
-      <div class="k dual"><div class="m">SUS2</div><div class="s">GEN−</div></div>
-
-      <div class="k dual num"><div class="m">3</div><div class="s">9</div></div>
-      <div class="k dual"><div class="m">SUS4</div><div class="s">GEN+</div></div>
-
-      <div class="k dual num"><div class="m">5</div><div class="s">11</div></div>
-      <div class="k dual"><div class="m">OCT+</div><div class="s">EXT+</div></div>
-
-      <div class="k dual num"><div class="m">7</div><div class="s">13</div></div>
-      <div class="k dual"><div class="m">OCT−</div><div class="s">EXT−</div></div>
+  <!-- COMBINED 3x5 RIGHT-HAND CONTROL GRID (UJAM top / Normal middle / [RISKY] bottom) -->
+  <div class="grid-3">
+    <!-- Row 0 -->
+    <div class="k ujam-only">
+      <div class="u">RND1</div>
+      <div class="s">+4CC</div>
+    </div>
+    <div class="k">
+      <div class="u"><span>RND0</span><span class="s sm">+4CC</span></div>
+      <div class="m">KEY+</div>
+      <div class="s">MOD+</div>
+    </div>
+    <div class="k risky-key">
+      <div class="m">RISKY</div>
     </div>
 
-    <!-- UJAM RIGHT 3 COLUMNS (exact 57.15mm x 95.25mm) -->
-    <div class="grid-3">
-      <div class="k dual"><div class="m">RND1</div><div class="s">+4CC</div></div>
-      <div class="k dual"><div class="m">RND0</div><div class="s">+4CC</div></div>
-      <div class="k risky-key"><div class="m">RISKY</div></div>
+    <!-- Row 1 -->
+    <div class="k ujam-only">
+      <div class="u">PHR1</div>
+      <div class="s">NORM</div>
+    </div>
+    <div class="k">
+      <div class="u">PHR2</div>
+      <div class="m">KEY−</div>
+      <div class="s">MOD−</div>
+    </div>
+    <div class="k">
+      <div class="u">ADD1</div>
+      <div class="m">SUS2</div>
+      <div class="s">GEN−</div>
+    </div>
 
-      <div class="k dual"><div class="m">PHR1</div><div class="s">NORM</div></div>
-      <div class="k"><div class="m">PHR2</div></div>
-      <div class="k"><div class="m">ADD1</div></div>
+    <!-- Row 2 -->
+    <div class="k ujam-only">
+      <div class="u">PHR3</div>
+      <div class="s">CC80</div>
+    </div>
+    <div class="k num">
+      <div class="u">PHR4</div>
+      <div class="m">3</div>
+      <div class="s">9</div>
+    </div>
+    <div class="k">
+      <div class="u">ADD2</div>
+      <div class="m">SUS4</div>
+      <div class="s">GEN+</div>
+    </div>
 
-      <div class="k dual"><div class="m">PHR3</div><div class="s">CC80</div></div>
-      <div class="k"><div class="m">PHR4</div></div>
-      <div class="k"><div class="m">ADD2</div></div>
+    <!-- Row 3 -->
+    <div class="k ujam-only">
+      <div class="u">PHR5</div>
+      <div class="s">CC81</div>
+    </div>
+    <div class="k num">
+      <div class="u">PHR6</div>
+      <div class="m">5</div>
+      <div class="s">11</div>
+    </div>
+    <div class="k">
+      <div class="u">ADD3</div>
+      <div class="m">OCT+</div>
+      <div class="s">EXT+</div>
+    </div>
 
-      <div class="k dual"><div class="m">PHR5</div><div class="s">CC81</div></div>
-      <div class="k"><div class="m">PHR6</div></div>
-      <div class="k"><div class="m">ADD3</div></div>
-
-      <div class="k dual"><div class="m">STOP</div><div class="s">BANK</div></div>
-      <div class="k"><div class="m">END</div></div>
-      <div class="k"><div class="m">ADD4</div></div>
+    <!-- Row 4 -->
+    <div class="k ujam-only">
+      <div class="u">STOP</div>
+      <div class="s">BANK</div>
+    </div>
+    <div class="k num">
+      <div class="u">END</div>
+      <div class="m">7</div>
+      <div class="s">13</div>
+    </div>
+    <div class="k">
+      <div class="u">ADD4</div>
+      <div class="m">OCT−</div>
+      <div class="s">EXT−</div>
     </div>
   </div>
 
-  <!-- BOTTOM 3x6 COLOR GUIDE (Color | Genre | Scale) -->
-  <div class="bottom-wrap">
-    <div class="color-grid">
-      <span>Red</span><span>Mugglin</span><span>Diatonic</span>
-      <span>Orange</span><span>Pop</span><span>Harm Min</span>
-      <span>Yellow</span><span>Rock</span><span>Mel Min</span>
-      <span>Green</span><span>Jazz</span><span>Pentatonic</span>
-      <span>Cyan</span><span>Classical</span><span>Blues</span>
-      <span>Blue</span><span>All</span><span>—</span>
-    </div>
+  <!-- 3x6 COLOR GUIDE (Color | Genre | Scale) aligned to same 3-column 1u width -->
+  <div class="color-grid">
+    <span>Red</span><span>Mugglin</span><span>Diatonic</span>
+    <span>Orange</span><span>Pop</span><span>Harm Min</span>
+    <span>Yellow</span><span>Rock</span><span>Mel Min</span>
+    <span>Green</span><span>Jazz</span><span>Pentatonic</span>
+    <span>Cyan</span><span>Classical</span><span>Blues</span>
+    <span>Blue</span><span>All</span><span>—</span>
   </div>
 </div>
 
