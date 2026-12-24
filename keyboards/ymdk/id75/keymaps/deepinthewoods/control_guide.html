@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ID75 MIDI Bass &amp; Chord Controller — Printable Reference Guide</title>
+<style>
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #f3f4f6;
+    color: #111827;
+    padding: 16px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .toolbar {
+    max-width: 1060px;
+    margin: 0 auto 12px auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1f2937;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 8px;
+  }
+
+  .toolbar button {
+    background: #10b981;
+    color: #fff;
+    border: none;
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .toolbar button:hover { background: #059669; }
+
+  .page {
+    max-width: 1060px;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    padding: 18px 22px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid #111827;
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+  }
+  header h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+  header .sub { font-size: 11.5px; color: #4b5563; font-weight: 500; }
+
+  .grid-2col {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  .card {
+    border: 1.5px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    background: #fafafa;
+  }
+  .card:last-child { margin-bottom: 0; }
+
+  .card h2 {
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #111827;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #e5e7eb;
+    color: #374151;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .badge-green { background: #dcfce7; color: #166534; }
+  .badge-blue  { background: #dbeafe; color: #1e40af; }
+  .badge-amber { background: #fef3c7; color: #92400e; }
+
+  /* Physical keycap grids */
+  .kb-wrap {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+  }
+
+  .fret-stub {
+    flex: 0 0 88px;
+    display: grid;
+    grid-template-rows: repeat(5, 1fr);
+    gap: 5px;
+  }
+  .string-label {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-end;
+    padding-right: 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #4b5563;
+    border-right: 2px dashed #9ca3af;
+  }
+  .string-label span { font-size: 9px; font-weight: 500; color: #6b7280; }
+
+  .key-grid-2 {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(5, 58px);
+    gap: 6px;
+  }
+
+  .key-grid-3 {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: repeat(5, 44px);
+    gap: 5px;
+  }
+
+  .keycap {
+    background: #ffffff;
+    border: 1.5px solid #374151;
+    border-bottom-width: 3px;
+    border-radius: 6px;
+    padding: 4px 7px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+
+  .keycap.risky-key {
+    background: #ecfdf5;
+    border-color: #059669;
+  }
+  .keycap.white-note {
+    background: #f3f4f6;
+    border-color: #6b7280;
+  }
+  .keycap.sharp-note {
+    background: #1f2937;
+    color: #f9fafb;
+    border-color: #111827;
+  }
+  .keycap.sharp-note .sub-lbl { color: #d1d5db; }
+  .keycap.sharp-note .shift-lbl { color: #6ee7b7; background: #064e3b; }
+
+  .key-title {
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+  .key-grid-3 .key-title { font-size: 11px; }
+
+  .sub-lbl {
+    font-size: 9.5px;
+    color: #4b5563;
+    line-height: 1.15;
+  }
+
+  .shift-lbl {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #065f46;
+    background: #d1fae5;
+    padding: 1px 5px;
+    border-radius: 3px;
+    display: inline-block;
+    align-self: flex-start;
+  }
+
+  .cc-tag {
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    font-size: 8.5px;
+    font-weight: 700;
+    color: #6b7280;
+  }
+
+  /* Swatches & legends */
+  .swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px 10px;
+    font-size: 10.5px;
+  }
+  .swatch-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .dot {
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    border: 1px solid rgba(0,0,0,0.25);
+    flex-shrink: 0;
+  }
+
+  /* Mini 15x5 sequencer map */
+  .seq-mini {
+    display: grid;
+    grid-template-columns: repeat(15, 1fr);
+    grid-template-rows: repeat(5, 15px);
+    gap: 2px;
+    margin-bottom: 6px;
+  }
+  .seq-cell {
+    border-radius: 2px;
+    border: 1px solid #d1d5db;
+    background: #f3f4f6;
+    font-size: 7.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    color: #374151;
+  }
+  .seq-hit  { background: #fb923c; border-color: #ea580c; color: #fff; }
+  .seq-play { background: #22c55e; border-color: #16a34a; color: #fff; }
+  .seq-beat { background: #e0e7ff; border-color: #a5b4fc; }
+  .seq-pad  { background: #60a5fa; border-color: #2563eb; color: #fff; }
+  .seq-pad-sel { background: #06b6d4; border-color: #0891b2; color: #fff; }
+  .seq-off  { background: #e5e7eb; border-color: #d1d5db; opacity: 0.45; }
+
+  .note-box {
+    font-size: 10px;
+    color: #374151;
+    line-height: 1.4;
+  }
+  .note-box strong { color: #111827; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .toolbar { display: none; }
+    .page {
+      border: none;
+      box-shadow: none;
+      padding: 0;
+      max-width: 100%;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div><strong>ID75 Control Key Reference</strong> — Designed for 1-page Landscape Print (A4 / Letter)</div>
+  <button onclick="window.print()">Print / Save as PDF</button>
+</div>
+
+<div class="page">
+  <header>
+    <h1>ID75 Bass &amp; Chord MIDI Controller — Right-Hand Control Guide</h1>
+    <div class="sub">Physical View: High G String at Top • Low B String at Bottom • Open Frets (0) on Left • Controls on Right</div>
+  </header>
+
+  <div class="grid-2col">
+    <!-- LEFT COLUMN: Normal Mode Right-Hand 2x5 Controls + Genre Colors -->
+    <div>
+      <div class="card">
+        <h2>
+          Normal Mode — Rightmost 2 Columns
+          <span class="badge badge-green">Green tag = while holding RISKY</span>
+        </h2>
+        <div class="kb-wrap">
+          <div class="fret-stub">
+            <div class="string-label">Top (G)<span>Row 0 • Fret 12</span></div>
+            <div class="string-label">D String<span>Row 1 • Fret 12</span></div>
+            <div class="string-label">A String<span>Row 2 • Fret 12</span></div>
+            <div class="string-label">E String<span>Row 3 • Fret 12</span></div>
+            <div class="string-label">Bottom (B)<span>Row 4 • Fret 12</span></div>
+          </div>
+
+          <div class="key-grid-2">
+            <!-- Row 0 (Top, y=4): x=1, x=0 -->
+            <div class="keycap">
+              <span class="cc-tag">CC 29</span>
+              <div class="key-title">7th Toggle</div>
+              <div class="sub-lbl">Enable/disable chord 7th (default ON)</div>
+            </div>
+            <div class="keycap">
+              <div class="key-title">Octave Down ↓</div>
+              <div class="shift-lbl">RISKY: Extra Octaves −1</div>
+            </div>
+
+            <!-- Row 1 (y=3): x=1, x=0 -->
+            <div class="keycap">
+              <span class="cc-tag">CC 28</span>
+              <div class="key-title">5th Toggle</div>
+              <div class="sub-lbl">Enable/disable chord 5th (default ON)</div>
+            </div>
+            <div class="keycap">
+              <div class="key-title">Octave Up ↑</div>
+              <div class="shift-lbl">RISKY: Extra Octaves +1 (0–3)</div>
+            </div>
+
+            <!-- Row 2 (y=2): x=1, x=0 -->
+            <div class="keycap">
+              <span class="cc-tag">CC 27</span>
+              <div class="key-title">3rd Toggle</div>
+              <div class="sub-lbl">Enable/disable chord 3rd (default ON)</div>
+            </div>
+            <div class="keycap">
+              <div class="key-title">Sus4 (Hold)</div>
+              <div class="sub-lbl">Overrides Sus2 if both held</div>
+              <div class="shift-lbl">RISKY: Genre / System UP ↑</div>
+            </div>
+
+            <!-- Row 3 (y=1): x=1, x=0 -->
+            <div class="keycap">
+              <span class="cc-tag">CC 101</span>
+              <div class="key-title">Key Center −1</div>
+              <div class="sub-lbl">Root down 1 semitone (syncs Ableton)</div>
+            </div>
+            <div class="keycap">
+              <div class="key-title">Sus2 (Hold)</div>
+              <div class="sub-lbl">Live sus2 chord variation</div>
+              <div class="shift-lbl">RISKY: Genre / System DOWN ↓</div>
+            </div>
+
+            <!-- Row 4 (Bottom, y=0): x=1, x=0 -->
+            <div class="keycap">
+              <span class="cc-tag">CC 101</span>
+              <div class="key-title">Key Center +1</div>
+              <div class="sub-lbl">Root up 1 semitone (syncs Ableton)</div>
+            </div>
+            <div class="keycap risky-key">
+              <div class="key-title">RISKY / SHIFT</div>
+              <div class="sub-lbl">Hold for secondary &amp; borrowed chords + Shift layer</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          Genre / System Slots
+          <span class="badge">Shown on Sus2 &amp; Sus4 LEDs while holding RISKY</span>
+        </h2>
+        <div class="swatch-grid">
+          <div class="swatch-row"><span class="dot" style="background:#ff0000"></span><strong>0 — Red: Mugglin</strong> (Major/Minor; auto-Markov in modes)</div>
+          <div class="swatch-row"><span class="dot" style="background:#ff6400"></span><strong>1 — Orange: Pop / Modern</strong> (2nd-order Markov)</div>
+          <div class="swatch-row"><span class="dot" style="background:#ffee00"></span><strong>2 — Yellow: Rock</strong> (2nd-order Markov)</div>
+          <div class="swatch-row"><span class="dot" style="background:#00dd00"></span><strong>3 — Green: Jazz</strong> (2nd-order Markov)</div>
+          <div class="swatch-row"><span class="dot" style="background:#00e5ff"></span><strong>4 — Cyan: Classical</strong> (2nd-order Markov)</div>
+          <div class="swatch-row"><span class="dot" style="background:#0044ff"></span><strong>5 — Blue: All Diatonic Chords</strong> (7 modes)</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Fretboard &amp; Octave LED Legend</h2>
+        <div class="swatch-grid">
+          <div class="swatch-row"><span class="dot" style="background:#ff0000"></span><strong>Red:</strong> Key root (also valid next chord)</div>
+          <div class="swatch-row"><span class="dot" style="background:#ff6400"></span><strong>Orange:</strong> Key root (not suggested next)</div>
+          <div class="swatch-row"><span class="dot" style="background:#00ff64"></span><strong>Teal/Mint:</strong> Safe next chord (brightness = prob)</div>
+          <div class="swatch-row"><span class="dot" style="background:#00ff00"></span><strong>Green:</strong> Risky chord / resolution (brightness = prob)</div>
+          <div class="swatch-row"><span class="dot" style="background:#0000ff"></span><strong>Blue:</strong> In-scale note (Ableton 12-bit scale mask)</div>
+          <div class="swatch-row"><span class="dot" style="background:#999999"></span><strong>Octave LEDs:</strong> Red ±1, Org ±2, Yel ±3, Grn ±4, Cyn ±5</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: UJAM Mode 3x5 + Drum Sequencer Map + Ableton Auto-Sync -->
+    <div>
+      <div class="card">
+        <h2>
+          UJAM Mode — Rightmost 3 Columns
+          <span class="badge badge-amber">Auto via Ableton (CC 102 = 1)</span>
+        </h2>
+        <div class="kb-wrap">
+          <div class="key-grid-3">
+            <!-- Row 0 (Top, y=4): x=2, x=1, x=0 -->
+            <div class="keycap white-note">
+              <div class="key-title">B2</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+            <div class="keycap sharp-note">
+              <div class="key-title">A#1</div>
+              <div class="sub-lbl">Keyswitch (off)</div>
+            </div>
+            <div class="keycap white-note">
+              <div class="key-title">A2</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+
+            <!-- Row 1 (y=3): x=2, x=1, x=0 -->
+            <div class="keycap sharp-note">
+              <div class="key-title">G#1</div>
+              <div class="sub-lbl">Keyswitch (off)</div>
+            </div>
+            <div class="keycap white-note">
+              <div class="key-title">G1</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+            <div class="keycap sharp-note">
+              <div class="key-title">F#1</div>
+              <div class="sub-lbl">Keyswitch (off)</div>
+            </div>
+
+            <!-- Row 2 (y=2): x=2, x=1, x=0 -->
+            <div class="keycap white-note">
+              <div class="key-title">F1</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+            <div class="keycap white-note">
+              <div class="key-title">E1</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+            <div class="keycap sharp-note">
+              <div class="key-title">D#1</div>
+              <div class="sub-lbl">Keyswitch (off)</div>
+            </div>
+
+            <!-- Row 3 (y=1): x=2, x=1, x=0 -->
+            <div class="keycap white-note">
+              <div class="key-title">D1</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+            <div class="keycap sharp-note">
+              <div class="key-title">C#1</div>
+              <div class="shift-lbl">RISKY: Genre ↓</div>
+            </div>
+            <div class="keycap white-note">
+              <div class="key-title">C1</div>
+              <div class="sub-lbl">Keyswitch (gray)</div>
+            </div>
+
+            <!-- Row 4 (Bottom, y=0): x=2, x=1, x=0 -->
+            <div class="keycap">
+              <span class="cc-tag">CC112/114</span>
+              <div class="key-title">Rand CC 1</div>
+              <div class="sub-lbl">+4 w/ RISKY</div>
+            </div>
+            <div class="keycap">
+              <span class="cc-tag">CC111/113</span>
+              <div class="key-title">Rand CC 0</div>
+              <div class="shift-lbl">RISKY: Genre ↑</div>
+            </div>
+            <div class="keycap risky-key">
+              <div class="key-title">RISKY</div>
+              <div class="sub-lbl">Shift / Risky</div>
+            </div>
+          </div>
+        </div>
+        <div class="note-box" style="margin-top:6px;">
+          Left 12 columns keep your selected Genre / Mugglin fretboard. Keyswitches bypass octave transpose.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          Drum Sequencer Mode — Full 15×5 Map
+          <span class="badge badge-blue">Auto via Ableton (CC 102 = 2)</span>
+        </h2>
+        <div class="seq-mini">
+          <!-- Row 0 (steps 0..7) -->
+          <div class="seq-cell seq-hit">1</div><div class="seq-cell">2</div><div class="seq-cell">3</div><div class="seq-cell">4</div>
+          <div class="seq-cell seq-play">5</div><div class="seq-cell">6</div><div class="seq-cell">7</div><div class="seq-cell">8</div>
+          <div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div>
+          <!-- Row 1 (steps 8..15) -->
+          <div class="seq-cell seq-hit">9</div><div class="seq-cell">10</div><div class="seq-cell">11</div><div class="seq-cell">12</div>
+          <div class="seq-cell seq-beat">13</div><div class="seq-cell">14</div><div class="seq-cell">15</div><div class="seq-cell">16</div>
+          <div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div>
+          <!-- Row 2 (steps 16..23) -->
+          <div class="seq-cell seq-hit">17</div><div class="seq-cell">18</div><div class="seq-cell">19</div><div class="seq-cell">20</div>
+          <div class="seq-cell seq-beat">21</div><div class="seq-cell">22</div><div class="seq-cell">23</div><div class="seq-cell">24</div>
+          <div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div>
+          <!-- Row 3 (steps 24..31) -->
+          <div class="seq-cell seq-hit">25</div><div class="seq-cell">26</div><div class="seq-cell">27</div><div class="seq-cell">28</div>
+          <div class="seq-cell seq-beat">29</div><div class="seq-cell">30</div><div class="seq-cell">31</div><div class="seq-cell">32</div>
+          <div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div>
+          <!-- Row 4 (pads 1..8) -->
+          <div class="seq-cell seq-pad-sel">P1</div><div class="seq-cell seq-pad">P2</div><div class="seq-cell seq-pad">P3</div><div class="seq-cell seq-pad">P4</div>
+          <div class="seq-cell seq-pad">P5</div><div class="seq-cell seq-pad">P6</div><div class="seq-cell seq-pad">P7</div><div class="seq-cell seq-pad">P8</div>
+          <div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div><div class="seq-cell seq-off"></div>
+        </div>
+        <div class="swatch-grid" style="font-size:10px;">
+          <div class="swatch-row"><span class="dot" style="background:#fb923c"></span><strong>Orange:</strong> Programmed hit (tap to toggle)</div>
+          <div class="swatch-row"><span class="dot" style="background:#22c55e"></span><strong>Green / White:</strong> Playhead (White on hit)</div>
+          <div class="swatch-row"><span class="dot" style="background:#06b6d4"></span><strong>Cyan (bottom):</strong> Selected drum pad (1–8)</div>
+          <div class="swatch-row"><span class="dot" style="background:#60a5fa"></span><strong>Dim Blue (bottom):</strong> Loaded drum pad</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Ableton Live 12 Auto-Sync (MIDI Ch 16)</h2>
+        <div class="note-box">
+          • <strong>Tracks:</strong> Auto-switches Normal / UJAM / Drum Sequencer when you select tracks.<br>
+          • <strong>Key &amp; Scale:</strong> Bidirectional root sync (CC 101) + 12-bit scale mask (CC 99/100) supports Major, Natural/Harmonic Minor, Mixolydian, Dorian, Lydian &amp; Phrygian (non-7-note scales play single notes).<br>
+          • <strong>Startup:</strong> Auto-requests full state resync ~1.5 s after plug-in.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
