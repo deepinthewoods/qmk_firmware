@@ -45,6 +45,7 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
+#define ABLETON_CC_BRIGHTNESS   29   // App -> ID75: 0..127 global LED brightness (mapped to 32..255)
 #define ABLETON_CC_GEN_SPEED    30   // App -> ID75: 0..127 generative tick ms (50..380ms)
 #define ABLETON_CC_GEN_DENSITY  31   // App -> ID75: 1..6 max notes per tick
 #define ABLETON_CC_GEN_CHAN     32   // App -> ID75: 0..15 output MIDI channel
@@ -480,6 +481,22 @@ static uint8_t  midi_last_b1  = 0;
 static uint8_t  midi_last_b2  = 0;
 
 void stop_all_held_chords(void);
+
+// Global LED brightness scalar (32..255, adjusted via Mode Picker BRI-/BRI+ or Ch 16 CC 29)
+static uint8_t led_brightness = 255;
+
+static inline void id75_set_led_scaled(uint8_t idx, uint8_t r, uint8_t g, uint8_t b) {
+    if (idx == NO_LED) return;
+    if (led_brightness == 255) {
+        rgb_matrix_set_color(idx, r, g, b);
+    } else {
+        rgb_matrix_set_color(idx,
+            (uint8_t)(((uint16_t)r * led_brightness) / 255U),
+            (uint8_t)(((uint16_t)g * led_brightness) / 255U),
+            (uint8_t)(((uint16_t)b * led_brightness) / 255U));
+    }
+}
+#define rgb_matrix_set_color(idx, r, g, b) id75_set_led_scaled((idx), (r), (g), (b))
 
 // Physical layout is rotated 180 degrees relative to QMK matrix coordinates:
 //   visual top-left (high G, fret 0)     = matrix (x=14, y=4)
@@ -1787,6 +1804,9 @@ static void update_mode_picker_leds(void) {
             set_vis_led_rgb(e->vis_col, e->vis_row, e->r, e->g, e->b);
         }
     }
+    // Row 3, Cols 3..4: Brightness Down (dim white) / Brightness Up (full white)
+    set_vis_led_rgb(3, 3, 75, 75, 85);
+    set_vis_led_rgb(4, 3, 255, 255, 255);
     // Pulse physical RISKY key white so user knows tapping it cancels the picker
     rgb_matrix_set_color(g_led_config.matrix_co[0][0], pulse_hi ? 255 : 90, pulse_hi ? 255 : 90, pulse_hi ? 255 : 90);
 }
@@ -1800,6 +1820,17 @@ static bool process_mode_picker_key(uint8_t row, uint8_t col, bool pressed) {
     }
     uint8_t vis_row = mat_to_vis_row(row);
     uint8_t vis_col = mat_to_vis_col(col);
+    // Brightness Down (row 3, col 3) / Brightness Up (row 3, col 4) — keep picker open!
+    if (vis_row == 3 && vis_col == 3) {
+        led_brightness = (led_brightness > 64) ? (uint8_t)(led_brightness - 32) : 32;
+        update_next_chord_leds();
+        return false;
+    }
+    if (vis_row == 3 && vis_col == 4) {
+        led_brightness = (led_brightness < 223) ? (uint8_t)(led_brightness + 32) : 255;
+        update_next_chord_leds();
+        return false;
+    }
     for (uint8_t i = 0; i < MODE_PICKER_COUNT; i++) {
         const mode_picker_entry_t *e = &MODE_PICKER_ENTRIES[i];
         if (e->vis_row == vis_row && e->vis_col == vis_col) {
@@ -2249,6 +2280,9 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
             case 120:
             case 123:
                 fb_clear_all();  // Global All Notes Off across all 12 feedback tracks
+                break;
+            case ABLETON_CC_BRIGHTNESS:
+                led_brightness = (uint8_t)(32U + ((uint16_t)val * 223U) / 127U);
                 break;
             // --- Generative / Audience Engine Controller Settings (CC 30..39) ---
             case ABLETON_CC_GEN_SPEED:
