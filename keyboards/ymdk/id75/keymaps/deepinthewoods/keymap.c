@@ -45,6 +45,10 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
+#define ABLETON_CC_LAYER_0      92   // Bidirectional: ID75->Ableton 127=hold, 0=rel, 64=3x-tap reset | Ableton->ID75 LED 0=off, 1..126=hue, 127=on
+#define ABLETON_CC_LAYER_1      93   // Bidirectional: Drum Layer 2 (top-right of 2x2)
+#define ABLETON_CC_LAYER_2      94   // Bidirectional: Drum Layer 3 (bottom-left of 2x2)
+#define ABLETON_CC_LAYER_3      95   // Bidirectional: Drum Layer 4 (bottom-right of 2x2)
 #define ABLETON_CC_SAMPLE_SLOT  96   // Bidirectional: 0..24 sample key in 5x5 grid (127 = none)
 #define ABLETON_CC_SAMPLE_COLOR 97   // Ableton -> ID75: 0 = default cyan-white, 1..127 = HSV hue for selected sample key
 #define ABLETON_CC_DRUM_VOL     98   // Bidirectional: 0..6 selected drum pad volume [MUTE,-18,-12,-6,-3,0dB,+3dB]
@@ -120,6 +124,8 @@ static int8_t get_scale_family_index(uint16_t mask) {
 #define DRUM_SAMPLE_COLS        5
 #define DRUM_SAMPLE_ROWS        5
 #define DRUM_SAMPLE_NONE        127
+#define DRUM_NUM_LAYERS         4
+#define DRUM_LAYER_CLEAR_VAL    64
 #define DRUM_TIMING_CENTER_DEF  64
 #define DRUM_VEL_DEF            3   // 100 (Ableton default)
 #define DRUM_PROB_DEF           6   // 100%
@@ -155,8 +161,14 @@ static uint8_t       drum_pad_def_timing_cc[DRUM_SEQ_NUM_PADS] = {64, 64, 64, 64
 static uint8_t       drum_pad_def_vel[DRUM_SEQ_NUM_PADS]       = {3, 3, 3, 3, 3, 3, 3, 3};
 static uint8_t       drum_pad_def_prob[DRUM_SEQ_NUM_PADS]      = {6, 6, 6, 6, 6, 6, 6, 6};
 static uint8_t       drum_pad_def_vel_dev[DRUM_SEQ_NUM_PADS]   = {0, 0, 0, 0, 0, 0, 0, 0};
-static uint8_t       drum_pad_sample_slot[DRUM_SEQ_NUM_PADS]   = {127, 127, 127, 127, 127, 127, 127, 127};
-static uint8_t       drum_pad_sample_color[DRUM_SEQ_NUM_PADS]  = {0, 0, 0, 0, 0, 0, 0, 0};
+static uint8_t       drum_pad_sample_slot[DRUM_SEQ_NUM_PADS][DRUM_NUM_LAYERS];
+static uint8_t       drum_pad_sample_color[DRUM_SEQ_NUM_PADS][DRUM_NUM_LAYERS];
+static uint8_t       drum_pad_layer_led[DRUM_SEQ_NUM_PADS][DRUM_NUM_LAYERS];
+static int8_t        drum_held_layer       = -1;
+static int8_t        drum_layer_tap_idx    = -1;
+static uint8_t       drum_layer_tap_count  = 0;
+static uint16_t      drum_layer_tap_timer  = 0;
+static bool          drum_layer_sample_used = false;
 static int8_t        drum_held_step        = -1;
 static bool          drum_held_step_was_on = false;
 static bool          drum_held_step_edited = false;
@@ -194,6 +206,16 @@ static void drum_reset_step_params(void) {
         drum_step_vel[s]       = DRUM_VEL_DEF;
         drum_step_prob[s]      = DRUM_PROB_DEF;
         drum_step_vel_dev[s]   = DRUM_VEL_DEV_DEF;
+    }
+}
+
+static void drum_init_layer_state(void) {
+    for (uint8_t p = 0; p < DRUM_SEQ_NUM_PADS; p++) {
+        for (uint8_t l = 0; l < DRUM_NUM_LAYERS; l++) {
+            drum_pad_sample_slot[p][l]  = DRUM_SAMPLE_NONE;
+            drum_pad_sample_color[p][l] = 0;
+            drum_pad_layer_led[p][l]    = (l == 0) ? 127 : 0;  // Main layer (0) lit by default
+        }
     }
 }
 
@@ -1138,8 +1160,27 @@ static void update_drum_sequencer_leds(void) {
     bool    editing = (drum_held_step >= 0 || drum_held_pad >= 0);
 
     if (!editing) {
-        uint8_t active_slot  = drum_pad_sample_slot[cur_pad];
-        uint8_t active_color = drum_pad_sample_color[cur_pad];
+        // Top 2x2 of cols 8..9 (vis_row 0..1, vis_col 8..9): 4 Drum Layer keys (0=Main, 1..3=Layers)
+        for (uint8_t l = 0; l < DRUM_NUM_LAYERS; l++) {
+            uint8_t lr  = l / 2;
+            uint8_t lc  = DRUM_SLIDER_START_COL + (l % 2);
+            uint8_t led = drum_pad_layer_led[cur_pad][l];
+            if (drum_held_layer >= 0 && (uint8_t)drum_held_layer == l) {
+                set_vis_led_rgb(lc, lr, 255, 255, 255);  // Bright white while holding layer key
+            } else if (led == 127) {
+                if (l == 0) set_vis_led_rgb(lc, lr, 0, 200, 255);   // Main layer ON: cyan
+                else        set_vis_led_rgb(lc, lr, 255, 160, 0);   // Override layer ON: amber
+            } else if (led > 0) {
+                HSV hsv = { (uint8_t)(((uint16_t)(led - 1) * 255U) / 125U), 255, 255 };
+                RGB rgb = hsv_to_rgb(hsv);
+                set_vis_led_rgb(lc, lr, rgb.r, rgb.g, rgb.b);
+            }
+        }
+
+        // Rightmost 5x5 (cols 10..14): Sample Selector for active layer (held layer or Main layer 0)
+        uint8_t active_layer = (drum_held_layer >= 0) ? (uint8_t)drum_held_layer : 0;
+        uint8_t active_slot  = drum_pad_sample_slot[cur_pad][active_layer];
+        uint8_t active_color = drum_pad_sample_color[cur_pad][active_layer];
 
         for (uint8_t sr = 0; sr < DRUM_SAMPLE_ROWS; sr++) {
             for (uint8_t sc = 0; sc < DRUM_SAMPLE_COLS; sc++) {
@@ -1463,6 +1504,10 @@ void set_device_mode(device_mode_t new_mode) {
     drum_held_step_was_on = false;
     drum_held_step_edited = false;
     drum_held_pad = -1;
+    drum_held_layer = -1;
+    drum_layer_tap_idx = -1;
+    drum_layer_tap_count = 0;
+    drum_layer_sample_used = false;
 
     if (new_mode == MODE_NORMAL) {
         current_mode = MODE_NORMAL;
@@ -1589,15 +1634,30 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
         uint8_t val = byte2 & 0x7F;
 
         switch (cc) {
+            case ABLETON_CC_LAYER_0:
+            case ABLETON_CC_LAYER_1:
+            case ABLETON_CC_LAYER_2:
+            case ABLETON_CC_LAYER_3:
+                if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
+                    uint8_t layer = cc - ABLETON_CC_LAYER_0;
+                    drum_pad_layer_led[drum_selected_pad][layer] = val;
+                    if (val == 0) {
+                        drum_pad_sample_slot[drum_selected_pad][layer]  = DRUM_SAMPLE_NONE;
+                        drum_pad_sample_color[drum_selected_pad][layer] = 0;
+                    }
+                }
+                break;
             case ABLETON_CC_SAMPLE_SLOT:
                 if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
-                    drum_pad_sample_slot[drum_selected_pad] =
+                    uint8_t active_layer = (drum_held_layer >= 0) ? (uint8_t)drum_held_layer : 0;
+                    drum_pad_sample_slot[drum_selected_pad][active_layer] =
                         (val < (DRUM_SAMPLE_ROWS * DRUM_SAMPLE_COLS)) ? val : DRUM_SAMPLE_NONE;
                 }
                 break;
             case ABLETON_CC_SAMPLE_COLOR:
                 if (drum_selected_pad < DRUM_SEQ_NUM_PADS) {
-                    drum_pad_sample_color[drum_selected_pad] = val;
+                    uint8_t active_layer = (drum_held_layer >= 0) ? (uint8_t)drum_held_layer : 0;
+                    drum_pad_sample_color[drum_selected_pad][active_layer] = val;
                 }
                 break;
             case ABLETON_CC_DRUM_VOL:
@@ -1814,6 +1874,7 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
 void matrix_init_user(void) {
     initted = true;
     drum_reset_step_params();
+    drum_init_layer_state();
     // NOTE: Do NOT call midi_device_init(&midi_device) here!
     // setup_midi() already ran in protocol_pre_init() and wired up usb_get_midi
     // as pre_input_process_callback; calling midi_device_init() again wipes
@@ -2176,18 +2237,60 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 }
             }
         } else if (vis_col >= DRUM_SLIDER_START_COL && vis_col < (DRUM_SLIDER_START_COL + DRUM_SLIDER_COLS) && vis_row <= 4) {
-            if (record->event.pressed) {
-                uint8_t cur_pad = (drum_selected_pad < DRUM_SEQ_NUM_PADS) ? drum_selected_pad : 0;
+            uint8_t cur_pad = (drum_selected_pad < DRUM_SEQ_NUM_PADS) ? drum_selected_pad : 0;
 
-                // Idle (no step and no drum pad held): rightmost 5x5 (cols 10..14) is Sample Selector
-                if (drum_held_step < 0 && drum_held_pad < 0) {
-                    if (vis_col >= DRUM_SAMPLE_START_COL && vis_col < (DRUM_SAMPLE_START_COL + DRUM_SAMPLE_COLS)) {
-                        uint8_t slot = (vis_row * DRUM_SAMPLE_COLS) + (vis_col - DRUM_SAMPLE_START_COL);
-                        drum_pad_sample_slot[cur_pad] = slot;
-                        midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_SAMPLE_SLOT, slot);
+            // Idle (no step and no drum pad held):
+            //   - Top 2x2 of cols 8..9 (rows 0..1): Drum Layer buttons 0..3 (momentary CC 92..95 = 127/0, 3x-tap = 64)
+            //   - Rightmost 5x5 (cols 10..14): Sample Selector (CC 96 = 0..24) for held layer (or Main layer 0)
+            if (drum_held_step < 0 && drum_held_pad < 0) {
+                if (vis_col < DRUM_SAMPLE_START_COL && vis_row < 2) {
+                    uint8_t layer = (vis_row * 2) + (vis_col - DRUM_SLIDER_START_COL);  // 0..3
+                    if (record->event.pressed) {
+                        if (drum_layer_tap_idx == (int8_t)layer &&
+                            timer_elapsed(drum_layer_tap_timer) < 650 &&
+                            !drum_layer_sample_used) {
+                            drum_layer_tap_count++;
+                        } else {
+                            drum_layer_tap_idx   = (int8_t)layer;
+                            drum_layer_tap_count = 1;
+                        }
+                        drum_layer_tap_timer   = timer_read();
+                        drum_layer_sample_used = false;
+                        drum_held_layer        = (int8_t)layer;
+
+                        if (drum_layer_tap_count >= 3) {
+                            drum_layer_tap_count = 0;
+                            drum_pad_sample_slot[cur_pad][layer]  = DRUM_SAMPLE_NONE;
+                            drum_pad_sample_color[cur_pad][layer] = 0;
+                            if (layer > 0) {
+                                drum_pad_layer_led[cur_pad][layer] = 0;
+                            }
+                            midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_LAYER_0 + layer, DRUM_LAYER_CLEAR_VAL);
+                        } else {
+                            midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_LAYER_0 + layer, 127);
+                        }
+                    } else {
+                        if (drum_held_layer == (int8_t)layer) {
+                            drum_held_layer = -1;
+                        }
+                        midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_LAYER_0 + layer, 0);
                     }
-                    return false;
+                } else if (record->event.pressed &&
+                           vis_col >= DRUM_SAMPLE_START_COL &&
+                           vis_col < (DRUM_SAMPLE_START_COL + DRUM_SAMPLE_COLS)) {
+                    uint8_t slot         = (vis_row * DRUM_SAMPLE_COLS) + (vis_col - DRUM_SAMPLE_START_COL);
+                    uint8_t active_layer = (drum_held_layer >= 0) ? (uint8_t)drum_held_layer : 0;
+                    drum_pad_sample_slot[cur_pad][active_layer] = slot;
+                    if (drum_held_layer >= 0) {
+                        drum_layer_sample_used = true;
+                        drum_layer_tap_count   = 0;
+                    }
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, ABLETON_CC_SAMPLE_SLOT, slot);
                 }
+                return false;
+            }
+
+            if (record->event.pressed) {
 
                 // Holding a step or drum pad: full 7x5 (cols 8..14) edits P-locks & Volume
                 uint8_t idx = vis_col - DRUM_SLIDER_START_COL;  // 0..6
