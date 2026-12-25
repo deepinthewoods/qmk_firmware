@@ -47,6 +47,8 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
+#define ABLETON_CC_GENERIC_ALL  13   // Host -> ID75: set/clear all 15 Generic Inst LEDs to val (0=all off)
+#define ABLETON_CC_GENERIC_BASE 14   // Bidirectional: CC 14..28 = 15 Generic Inst buttons (row*3 + col-12); out 127/0, in 0..127 LED color
 #define ABLETON_CC_BRIGHTNESS   29   // App -> ID75: 0..127 global LED brightness (mapped to 32..255)
 #define ABLETON_CC_GEN_SPEED    30   // App -> ID75: 0..127 generative tick ms (50..380ms)
 #define ABLETON_CC_GEN_DENSITY  31   // App -> ID75: 1..6 max notes per tick
@@ -207,7 +209,8 @@ typedef enum {
     MODE_RAIN_PINBALL   = 17,
     MODE_SANDPILE       = 18,
     MODE_OMNICHORD      = 19,
-    MODE_COUNT          = 20,
+    MODE_GENERIC_INST   = 20,
+    MODE_COUNT          = 21,
 } device_mode_t;
 
 static inline bool is_generative_mode(device_mode_t m) {
@@ -276,6 +279,26 @@ static uint8_t       clip_transport_flags            = 0;    // bit0=playing, bi
 static uint8_t       clip_rx_target                  = 0;    // 0..47 clip, 48..51 scene, 52..63 track
 static uint8_t       clip_rx_flags_lo                = 0;
 static int8_t        clip_held_mod                   = -1;   // -1=none(STOP), 1=MUTE, 2=SOLO, 3=ARM, 4=SELECT
+
+// Generic Instrument Controller Mode (MODE_GENERIC_INST = 20):
+// Left 12 cols = Normal fretboard; right 3x5 (15 keys) = CC 14..28 out (127/0) & LED color in (0..127)
+#define GENERIC_CC_COUNT 15
+static uint8_t generic_cc_led[GENERIC_CC_COUNT] = {0};
+
+static RGB generic_led_rgb(uint8_t val) {
+    RGB out = {0, 0, 0};
+    if (val == 0) return out;
+    if (val == 1) { out.r = 35; out.g = 35; out.b = 42; return out; }        // Dim white
+    if (val == 2 || val == 127) { out.r = 255; out.g = 255; out.b = 255; return out; } // Bright white
+    if (val <= 64) {
+        // 3..64: Dim 360-degree HSV color wheel (~30% brightness)
+        HSV hsv = { (uint8_t)(((uint16_t)(val - 3U) * 255U) / 61U), 255, 80 };
+        return hsv_to_rgb(hsv);
+    }
+    // 65..126: Bright 360-degree HSV color wheel (100% brightness; dim_val + 62 = same hue bright)
+    HSV hsv = { (uint8_t)(((uint16_t)(val - 65U) * 255U) / 61U), 255, 255 };
+    return hsv_to_rgb(hsv);
+}
 
 typedef struct {
     uint8_t note;     // 0..127 (0xFF = empty slot)
@@ -1779,6 +1802,7 @@ static const mode_picker_entry_t MODE_PICKER_ENTRIES[] = {
     {1, 2, MODE_STRUM_HARP,     false, 255,  50, 170}, // Hot Pink: Omnichord Strum Harp
     {1, 3, MODE_POLYMETRIC,     false, 160,  50, 255}, // Violet: 5-Lane Polymetric (1..15)
     {1, 4, MODE_OMNICHORD,      false, 255, 110, 210}, // Rose: Classic Omnichord + Dual Strumplate
+    {1, 5, MODE_GENERIC_INST,   false, 120, 180, 255}, // Ice Blue: Generic Instrument (Fretboard + 15 CC Keys)
     // Row 2: Part 2 (#5 Full-75-Key Audience Physics & Cellular Automata Suite)
     {2, 0, MODE_BOUNCING_BALLS, false, 110, 255,   0}, // Lime: Bouncing Balls
     {2, 1, MODE_GAME_OF_LIFE,   false,   0, 210, 165}, // Teal: Game of Life / Automata
@@ -2001,8 +2025,44 @@ void update_next_chord_leds(void) {
             rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
         }
+    } else if (current_mode == MODE_GENERIC_INST) {
+        // Generic Instrument Controller: Normal fretboard on left 12 cols (x=3..14),
+        // host-controlled RGB CC buttons on right 3x5 (vis_col 12..14, vis_row 0..4 -> CC 14..28)
+        for (int y = 0; y < MATRIX_ROWS; y++) {
+            for (int x = 3; x < MATRIX_COLS; x++) {
+                uint8_t adjusted_note = relativeNotes[y][x];
+                uint8_t chord_index   = chord_grid[y][x];
+                uint8_t prob          = chord_prob_grid[y][x];
+                bool note_handled     = false;
+
+                if (chord_index != 0) {
+                    set_xy_chord_led(x, y, chord_color, prob);
+                    note_handled = true;
+                }
+                if (adjusted_note == 0) {
+                    if (chord_index != 0) {
+                        set_xy_chord_led(x, y, COLOR_KEY_CENTER_VALID, prob);
+                    } else {
+                        set_xy_led(x, y, COLOR_KEY_CENTER);
+                    }
+                    note_handled = true;
+                }
+                if (!note_handled && is_in_scale(adjusted_note)) {
+                    set_xy_led(x, y, COLOR_IN_SCALE);
+                }
+            }
+        }
+
+        overlay_playback_feedback_leds(3);
+
+        for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
+            for (uint8_t c = 12; c < MATRIX_COLS; c++) {
+                uint8_t idx = (uint8_t)(r * 3U + (c - 12U));
+                RGB rgb = generic_led_rgb(generic_cc_led[idx]);
+                set_vis_led_rgb(c, r, rgb.r, rgb.g, rgb.b);
+            }
+        }
     } else {
-        // Normal mode (probability-shaded in Markov modes)
         for (int y = 0; y < MATRIX_ROWS; y++) {
             for (int x = 2; x < MATRIX_COLS; x++) {
                 uint8_t adjusted_note = relativeNotes[y][x];
@@ -2135,7 +2195,7 @@ void set_device_mode(device_mode_t new_mode) {
     mixer_held_mod = -1;
     mseq_held_step = -1;
 
-    if (new_mode == MODE_NORMAL || new_mode == MODE_GUIDE_TONE) {
+    if (new_mode == MODE_NORMAL || new_mode == MODE_GUIDE_TONE || new_mode == MODE_GENERIC_INST) {
         current_mode = new_mode;
         LOWER_OCTAVE_MODE = false;
         layer_off(1);
@@ -2277,6 +2337,17 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
     if (type == 0xB0 && chan == ABLETON_MIDI_CH) {  // Control Change on Channel 16
         uint8_t cc  = byte1 & 0x7F;
         uint8_t val = byte2 & 0x7F;
+
+        if (cc >= ABLETON_CC_GENERIC_BASE && cc < (ABLETON_CC_GENERIC_BASE + GENERIC_CC_COUNT)) {
+            generic_cc_led[cc - ABLETON_CC_GENERIC_BASE] = val;
+            return;
+        }
+        if (cc == ABLETON_CC_GENERIC_ALL) {
+            for (uint8_t i = 0; i < GENERIC_CC_COUNT; i++) {
+                generic_cc_led[i] = val;
+            }
+            return;
+        }
 
         switch (cc) {
             case 120:
@@ -2474,10 +2545,12 @@ void midi_receive_cc(MidiDevice* device, uint16_t cnt, uint8_t byte0, uint8_t by
                     // Explicit unlock from Ableton/app
                     manual_mode_lock = false;
                 } else if (val < MODE_COUNT) {
-                    // If user manually locked a custom mode, ignore routine auto-switches (0..3)
-                    // unless app explicitly selects a custom mode (>=4) or lock is off.
-                    if (!manual_mode_lock || val >= 4) {
-                        if (val >= 4) manual_mode_lock = true;
+                    // Auto-switchable track modes: 0..3 + MODE_GENERIC_INST (20).
+                    // If user manually locked a custom mode, ignore routine auto-switches
+                    // unless app explicitly selects a custom mode or lock is off.
+                    bool is_auto_mode = (val <= 3 || val == MODE_GENERIC_INST);
+                    if (!manual_mode_lock || !is_auto_mode) {
+                        if (!is_auto_mode) manual_mode_lock = true;
                         set_device_mode((device_mode_t)val);
                     }
                 }
@@ -3037,6 +3110,18 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (is_generative_mode(current_mode)) {
         gen_key_active(current_mode, mat_to_vis_row(record->event.key.row), mat_to_vis_col(record->event.key.col), record->event.pressed);
         return false;
+    }
+
+    if (current_mode == MODE_GENERIC_INST) {
+        uint8_t vis_row = mat_to_vis_row(record->event.key.row);
+        uint8_t vis_col = mat_to_vis_col(record->event.key.col);
+        if (vis_col >= 12) {
+            uint8_t idx = (uint8_t)(vis_row * 3U + (vis_col - 12U));
+            midi_send_cc(&midi_device, ABLETON_MIDI_CH, (uint8_t)(ABLETON_CC_GENERIC_BASE + idx),
+                         record->event.pressed ? 127 : 0);
+            return false;
+        }
+        // Left 12 columns (vis_col 0..11) fall through to Normal fretboard MIDI playing!
     }
 
     if (current_mode == MODE_CLIP_LAUNCHER) {
