@@ -379,7 +379,12 @@
   .bezel-strip span:last-child { border-right: none; }
   body.no-guides .bezel-strip span { border-right-color: transparent; }
 
+  .decal.skip {
+    border-color: transparent !important;
+  }
+
   svg.ic    { width: 3.1mm; height: 3.1mm; display: inline-block; flex-shrink: 0; }
+  svg.ic.sm { width: 2.7mm; height: 2.7mm; display: inline-block; flex-shrink: 0; }
   svg.ic.md { width: 3.6mm; height: 3.6mm; display: inline-block; flex-shrink: 0; }
 
   @media print {
@@ -450,9 +455,10 @@
             <div class="m-lbl"><svg class="ic md c-clip" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.7" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="6.3,4.7 11.9,8 6.3,11.3"/></svg></div>
             <div class="b-lbl"><span class="box ujam">CC81</span></div>
           </div>
-          <div class="decal top two-row">
+          <div class="decal top">
             <div class="t-lbl c-drum">BAR−</div>
             <div class="m-lbl big pair"><span>3</span><span class="box">9</span></div>
+            <div class="b-lbl"><svg class="ic sm c-clip" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg></div>
           </div>
           <div class="decal top">
             <div class="t-lbl c-drum">BAR+</div>
@@ -486,9 +492,10 @@
             <div class="t-lbl c-drum">BANK</div>
             <div class="m-lbl big pair"><span>7</span><span class="box">13</span></div>
           </div>
-          <div class="decal top two-row">
+          <div class="decal top">
             <div class="t-lbl c-drum">RES</div>
             <div class="m-lbl"><span class="box risky-main">RISKY</span></div>
+            <div class="b-lbl"><svg class="ic sm c-clip" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg></div>
           </div>
         </div>
       </div>
@@ -514,9 +521,9 @@
           <div class="decal front"><span class="txt">RGHT</span><svg class="ic" viewBox="0 0 16 16"><polygon points="14,8 3,2 3,14"/></svg></div>
           <div class="decal front"><span class="thin">S2</span><span class="txt">SNDB</span></div>
 
-          <!-- Row 2 -->
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.7" fill="none" stroke="currentColor" stroke-width="1.5"/><polygon points="6.3,4.7 11.9,8 6.3,11.3"/></svg><span class="txt">PLAY</span></div>
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><span class="txt">REC</span></div>
+          <!-- Row 2 (PLAY & REC icons are on Top face) -->
+          <div class="decal front skip"></div>
+          <div class="decal front skip"></div>
           <div class="decal front"><span class="txt">SCN 3</span></div>
 
           <!-- Row 3 -->
@@ -524,10 +531,10 @@
           <div class="decal front"><span class="txt">SOLO</span></div>
           <div class="decal front"><span class="txt">SCN 4</span></div>
 
-          <!-- Row 4 -->
+          <!-- Row 4 (STOP icon is on Top face) -->
           <div class="decal front"><span class="txt">ARM</span></div>
           <div class="decal front"><span class="txt">SEL/RST</span></div>
-          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg><span class="txt">STOP</span></div>
+          <div class="decal front skip"></div>
         </div>
       </div>
     </div>
