@@ -6,7 +6,9 @@
 #include "midi.h"
 #include "qmk_midi.h"
 #include "rgb_matrix.h"
-#include "id75.h"
+#if __has_include("id75.h")
+#    include "id75.h"
+#endif
 #include "markov_chord_maps.h"
 #ifdef RAW_ENABLE
 #    include "raw_hid.h"
@@ -1175,11 +1177,11 @@ void update_next_chords(void) {
                     bool matched = false;
                     if (risky_list != NULL) {
                         for (int i = 0; i < MARKOV_MAX_TRANS; i++) {
-                            uint8_t st = risky_list[i].state;
+                            uint8_t st = markov_trans_state(risky_list[i]);
                             if (st == 0) break;
                             if (MARKOV_CHORDS[genre][mmode][st].root == (int8_t)adjusted_note) {
                                 chord_grid[y][x]      = st;
-                                chord_prob_grid[y][x] = risky_list[i].prob;
+                                chord_prob_grid[y][x] = markov_trans_prob(risky_list[i]);
                                 matched               = true;
                                 break;
                             }
@@ -1204,11 +1206,11 @@ void update_next_chords(void) {
                     }
                 } else if (next_list != NULL) {
                     for (int i = 0; i < MARKOV_MAX_TRANS; i++) {
-                        uint8_t st = next_list[i].state;
+                        uint8_t st = markov_trans_state(next_list[i]);
                         if (st == 0) break;
                         if (MARKOV_CHORDS[genre][mmode][st].root == (int8_t)adjusted_note) {
                             chord_grid[y][x]      = st;
-                            chord_prob_grid[y][x] = next_list[i].prob;
+                            chord_prob_grid[y][x] = markov_trans_prob(next_list[i]);
                             break;
                         }
                     }
