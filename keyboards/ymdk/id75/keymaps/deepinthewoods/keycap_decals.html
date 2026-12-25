@@ -225,6 +225,13 @@
     font-size: 9.2pt;
   }
 
+  .decal.top .b-lbl.clip-txt {
+    font-size: 5.7pt;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    color: var(--c-clip);
+  }
+
   .decal.top .m-lbl.pair {
     gap: 1.1mm;
   }
@@ -290,7 +297,7 @@
   .grid-front {
     display: grid;
     grid-template-columns: repeat(3, 12.5mm);
-    grid-template-rows: repeat(5, 5.2mm);
+    grid-template-rows: repeat(4, 5.2mm);
     gap: 2.2mm 2.6mm;
   }
 
@@ -472,9 +479,10 @@
             <div class="m-lbl big c-clip">M</div>
             <div class="b-lbl"><span class="box ujam">+4CC</span></div>
           </div>
-          <div class="decal top two-row">
+          <div class="decal top">
             <div class="t-lbl c-drum">CLP−</div>
             <div class="m-lbl big pair"><span>5</span><span class="box">11</span></div>
+            <div class="b-lbl clip-txt">SOLO</div>
           </div>
           <div class="decal top">
             <div class="t-lbl c-drum">CLP+</div>
@@ -485,12 +493,13 @@
           <!-- Row 4 (BOTTOM) -->
           <div class="decal top">
             <div class="t-lbl c-ujam">STOP</div>
-            <div class="m-lbl big c-clip">R</div>
+            <div class="m-lbl c-clip">aRm</div>
             <div class="b-lbl"><span class="box ujam">BANK</span></div>
           </div>
-          <div class="decal top two-row">
+          <div class="decal top">
             <div class="t-lbl c-drum">BANK</div>
             <div class="m-lbl big pair"><span>7</span><span class="box">13</span></div>
+            <div class="b-lbl clip-txt">SEL/RST</div>
           </div>
           <div class="decal top">
             <div class="t-lbl c-drum">RES</div>
@@ -506,10 +515,10 @@
   <!-- SET 2: FRONT FACE DECALS (ONLY SIDE FACE, facing you) 12.5 x 5.2mm  -->
   <!-- =================================================================== -->
   <div>
-    <div class="sec-title">Set 2 — Keycap FRONT Faces (12.5 × 5.2 mm, facing you — only side needed) • Clip / Mixer Mode • 2 Copies</div>
+    <div class="sec-title">Set 2 — Keycap FRONT Faces (12.5 × 5.2 mm, facing you — only 8 keys needed) • Clip / Mixer Mode • 2 Copies</div>
     <div class="pair-row" id="front-pair">
       <div class="copy-block">
-        <div class="copy-tag">Copy A (Cols 12 • 13 • 14, Top Row → Bottom Row)</div>
+        <div class="copy-tag">Copy A (Cols 12 • 13 • 14, Rows 0–3; Row 4 needs no front decals)</div>
         <div class="grid-front" id="front-grid-src">
           <!-- Row 0 -->
           <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg><span class="txt">VOL</span></div>
@@ -526,15 +535,10 @@
           <div class="decal front skip"></div>
           <div class="decal front"><span class="txt">SCN 3</span></div>
 
-          <!-- Row 3 -->
-          <div class="decal front"><span class="txt">MUTE</span></div>
-          <div class="decal front"><span class="txt">SOLO</span></div>
-          <div class="decal front"><span class="txt">SCN 4</span></div>
-
-          <!-- Row 4 (STOP icon is on Top face) -->
-          <div class="decal front"><span class="txt">ARM</span></div>
-          <div class="decal front"><span class="txt">SEL/RST</span></div>
+          <!-- Row 3 (M & SOLO are on Top face) -->
           <div class="decal front skip"></div>
+          <div class="decal front skip"></div>
+          <div class="decal front"><span class="txt">SCN 4</span></div>
         </div>
       </div>
     </div>
