@@ -47,8 +47,8 @@
 
 // Ableton Control Surface MIDI Protocol (MIDI Channel 16 = 0-indexed 15)
 #define ABLETON_MIDI_CH         15
-#define ABLETON_CC_GENERIC_ALL  13   // Host -> ID75: set/clear all 15 Generic Inst LEDs to val (0=all off)
-#define ABLETON_CC_GENERIC_BASE 14   // Bidirectional: CC 14..28 = 15 Generic Inst buttons (row*3 + col-12); out 127/0, in 0..127 LED color
+#define ABLETON_CC_GENERIC_ALL  13   // Host -> ID75: set/clear all 14 Generic Inst LEDs to val (0=all off)
+#define ABLETON_CC_GENERIC_BASE 14   // Bidirectional: CC 14..27 = 14 Generic Inst buttons (row*3 + col-12, bottom-right is RISKY); out 127/0, in 0..127 LED color
 #define ABLETON_CC_BRIGHTNESS   29   // App -> ID75: 0..127 global LED brightness (mapped to 32..255)
 #define ABLETON_CC_GEN_SPEED    30   // App -> ID75: 0..127 generative tick ms (50..380ms)
 #define ABLETON_CC_GEN_DENSITY  31   // App -> ID75: 1..6 max notes per tick
@@ -281,9 +281,21 @@ static uint8_t       clip_rx_flags_lo                = 0;
 static int8_t        clip_held_mod                   = -1;   // -1=none(STOP), 1=MUTE, 2=SOLO, 3=ARM, 4=SELECT
 
 // Generic Instrument Controller Mode (MODE_GENERIC_INST = 20):
-// Left 12 cols = Normal fretboard; right 3x5 (15 keys) = CC 14..28 out (127/0) & LED color in (0..127)
-#define GENERIC_CC_COUNT 15
-static uint8_t generic_cc_led[GENERIC_CC_COUNT] = {0};
+// Left 12 cols = Normal fretboard; right 3x5 minus bottom-right RISKY = 14 CC buttons (CC 14..27)
+// Hold RISKY + Row 0 Col 12 (NORM) latches Normal right-hand controls until next RISKY press (same as UJAM!)
+#define GENERIC_CC_COUNT 14
+static uint8_t  generic_cc_led[GENERIC_CC_COUNT] = {0};
+static uint16_t generic_cc_held_mask             = 0;
+static bool     generic_normal_override          = false;
+
+static void stop_all_generic_ccs(void) {
+    for (uint8_t i = 0; i < GENERIC_CC_COUNT; i++) {
+        if (generic_cc_held_mask & (1U << i)) {
+            midi_send_cc(&midi_device, ABLETON_MIDI_CH, (uint8_t)(ABLETON_CC_GENERIC_BASE + i), 0);
+        }
+    }
+    generic_cc_held_mask = 0;
+}
 
 static RGB generic_led_rgb(uint8_t val) {
     RGB out = {0, 0, 0};
@@ -2025,9 +2037,9 @@ void update_next_chord_leds(void) {
             rgb_matrix_set_color(g_led_config.matrix_co[3][2], ujam_cc_toggles[0] ? 100 : 0, ujam_cc_toggles[0] ? 180 : 0, ujam_cc_toggles[0] ? 255 : 0);
             rgb_matrix_set_color(g_led_config.matrix_co[2][2], ujam_cc_toggles[1] ? 100 : 0, ujam_cc_toggles[1] ? 180 : 0, ujam_cc_toggles[1] ? 255 : 0);
         }
-    } else if (current_mode == MODE_GENERIC_INST) {
+    } else if (current_mode == MODE_GENERIC_INST && !generic_normal_override) {
         // Generic Instrument Controller: Normal fretboard on left 12 cols (x=3..14),
-        // host-controlled RGB CC buttons on right 3x5 (vis_col 12..14, vis_row 0..4 -> CC 14..28)
+        // host-controlled RGB CC buttons on right 3x5 minus bottom-right RISKY (CC 14..27)
         for (int y = 0; y < MATRIX_ROWS; y++) {
             for (int x = 3; x < MATRIX_COLS; x++) {
                 uint8_t adjusted_note = relativeNotes[y][x];
@@ -2057,10 +2069,46 @@ void update_next_chord_leds(void) {
 
         for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
             for (uint8_t c = 12; c < MATRIX_COLS; c++) {
+                if (r == 4 && c == 14) {
+                    set_vis_led_rgb(c, r, 0, 0, 0);  // RISKY key
+                    continue;
+                }
                 uint8_t idx = (uint8_t)(r * 3U + (c - 12U));
                 RGB rgb = generic_led_rgb(generic_cc_led[idx]);
                 set_vis_led_rgb(c, r, rgb.r, rgb.g, rgb.b);
             }
+        }
+
+        // While holding RISKY, overlay the exact same shift LEDs as Normal/UJAM + NORM key hint
+        if (risky_mode) {
+            set_vis_led_rgb(12, 0, 120, 180, 255);  // NORM key hint (Ice Blue)
+
+            uint8_t system_color = COLOR_SYSTEM_COLOR_0 + current_system;
+            set_xy_led(0, 1, system_color);  // GEN -
+            set_xy_led(0, 2, system_color);  // GEN +
+
+            rgb_matrix_set_color(g_led_config.matrix_co[3][0], 0, 0, 0);
+            rgb_matrix_set_color(g_led_config.matrix_co[4][0], 0, 0, 0);
+            if (extra_octaves > 0) {
+                uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extra_octaves) - 1;
+                set_xy_led(0, 4, extraOctColor);  // EXT +
+            } else if (extra_octaves < 0) {
+                uint8_t extraOctColor = COLOR_OCTAVE_COLOR_0 + abs(extra_octaves) - 1;
+                set_xy_led(0, 3, extraOctColor);  // EXT -
+            }
+
+            int8_t fam = get_scale_family_index(current_scale_mask);
+            if (fam >= 0) {
+                set_xy_led(1, 4, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);  // MODE + / scale family
+                set_xy_led(1, 3, COLOR_SYSTEM_COLOR_0 + (uint8_t)fam);  // MODE - / scale family
+            } else {
+                rgb_matrix_set_color(g_led_config.matrix_co[4][1], 180, 180, 180);
+                rgb_matrix_set_color(g_led_config.matrix_co[3][1], 180, 180, 180);
+            }
+
+            rgb_matrix_set_color(g_led_config.matrix_co[2][1], ext_toggle_states[0] ? 100 : 0, ext_toggle_states[0] ? 180 : 0, ext_toggle_states[0] ? 255 : 0); // 9th
+            rgb_matrix_set_color(g_led_config.matrix_co[1][1], ext_toggle_states[1] ? 100 : 0, ext_toggle_states[1] ? 180 : 0, ext_toggle_states[1] ? 255 : 0); // 11th
+            rgb_matrix_set_color(g_led_config.matrix_co[0][1], ext_toggle_states[2] ? 100 : 0, ext_toggle_states[2] ? 180 : 0, ext_toggle_states[2] ? 255 : 0); // 13th
         }
     } else {
         for (int y = 0; y < MATRIX_ROWS; y++) {
@@ -2100,6 +2148,9 @@ void update_next_chord_leds(void) {
         if (current_mode == MODE_UJAM && ujam_normal_override) {
             // Purple reminder on RISKY key: tap RISKY to return to UJAM keys
             rgb_matrix_set_color(g_led_config.matrix_co[0][0], 120, 40, 180);
+        } else if (current_mode == MODE_GENERIC_INST && generic_normal_override) {
+            // Ice Blue reminder on RISKY key: tap RISKY to return to Generic CC keys
+            rgb_matrix_set_color(g_led_config.matrix_co[0][0], 120, 180, 255);
         } else {
             set_xy_led(0, 0, toggle_states[0] ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF);
         }
@@ -2165,6 +2216,7 @@ void set_device_mode(device_mode_t new_mode) {
 
     stop_all_held_chords();
     stop_all_ujam_keys();
+    stop_all_generic_ccs();
     alt_stop_all();
     modal_stop_chord();
     strum_stop_all();
@@ -2174,6 +2226,7 @@ void set_device_mode(device_mode_t new_mode) {
     gen_stop_all_notes();
     fx_clear_all();
     ujam_normal_override = false;
+    generic_normal_override = false;
     risky_mode = false;
     sus2_active = false;
     sus4_active = false;
@@ -3112,14 +3165,48 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 
-    if (current_mode == MODE_GENERIC_INST) {
+    if (current_mode == MODE_GENERIC_INST && !generic_normal_override) {
         uint8_t vis_row = mat_to_vis_row(record->event.key.row);
         uint8_t vis_col = mat_to_vis_col(record->event.key.col);
         if (vis_col >= 12) {
-            uint8_t idx = (uint8_t)(vis_row * 3U + (vis_col - 12U));
-            midi_send_cc(&midi_device, ABLETON_MIDI_CH, (uint8_t)(ABLETON_CC_GENERIC_BASE + idx),
-                         record->event.pressed ? 127 : 0);
-            return false;
+            // Bottom-right key (4, 14) = RISKY modifier (falls through to RISKY_CHORDS_ENABLE)
+            if (vis_row == 4 && vis_col == 14) {
+                // Fall through to normal RISKY_CHORDS_ENABLE handler
+            } else {
+                uint8_t idx = (uint8_t)(vis_row * 3U + (vis_col - 12U));
+                // Always honor release of an already-pressed generic CC button (even if RISKY was pressed mid-hold)
+                if (!record->event.pressed && (generic_cc_held_mask & (1U << idx))) {
+                    generic_cc_held_mask &= (uint16_t)~(1U << idx);
+                    midi_send_cc(&midi_device, ABLETON_MIDI_CH, (uint8_t)(ABLETON_CC_GENERIC_BASE + idx), 0);
+                    return false;
+                }
+                if (risky_mode) {
+                    // Hold RISKY + Row 0 Col 12 (NORM): latch Normal controls until next RISKY press
+                    if (vis_row == 0 && vis_col == 12) {
+                        if (record->event.pressed) {
+                            stop_all_generic_ccs();
+                            generic_normal_override = true;
+                            risky_mode              = false;
+                            update_next_chords();
+                            update_next_chord_leds();
+                        }
+                        return false;
+                    }
+                    // Cols 13..14 while holding RISKY: fall through to Normal RISKY-hold controls
+                    // (MODE+/-, EXT+/-, 9/11/13, GEN+/-)
+                    if (vis_col >= 13) {
+                        // Fall through to Normal keymap[0] handlers
+                    } else {
+                        return false;
+                    }
+                } else {
+                    if (record->event.pressed) {
+                        generic_cc_held_mask |= (uint16_t)(1U << idx);
+                        midi_send_cc(&midi_device, ABLETON_MIDI_CH, (uint8_t)(ABLETON_CC_GENERIC_BASE + idx), 127);
+                    }
+                    return false;
+                }
+            }
         }
         // Left 12 columns (vis_col 0..11) fall through to Normal fretboard MIDI playing!
     }
@@ -3604,6 +3691,15 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     LOWER_OCTAVE_MODE    = true;
                     layer_on(1);
                     risky_mode           = false;
+                    update_next_chords();
+                    update_next_chord_leds();
+                    return false;
+                }
+                if (current_mode == MODE_GENERIC_INST && generic_normal_override) {
+                    // Return to Generic Instrument CC keys on next RISKY press
+                    stop_all_held_chords();
+                    generic_normal_override = false;
+                    risky_mode              = false;
                     update_next_chords();
                     update_next_chord_leds();
                     return false;
