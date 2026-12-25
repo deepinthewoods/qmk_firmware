@@ -2779,7 +2779,6 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
     
     const int8_t (*chord_tones_to_use)[5];
     uint8_t tone_row = chord_type;
-    bool is_regular_chord = false;
 
     if (map_kind == CHORD_MAP_MARKOV && mmode >= 0) {
         if (chord_type >= MARKOV_NUM_STATES) chord_type = 0;
@@ -2797,7 +2796,6 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
                 chord_tones_to_use = MARKOV_QUALITY_TONES;
             }
             tone_row = q;
-            is_regular_chord = (chord_type >= 1 && chord_type <= 7);
         }
     } else if (map_kind == CHORD_MAP_MINOR) {
         if (chord_type >= MINOR_CHORD_COUNT) chord_type = 0;
@@ -2809,7 +2807,6 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
             chord_tones_to_use = minor_chord_tones;
         }
         tone_row = chord_type;
-        is_regular_chord = (chord_type >= 1 && chord_type <= 8);
     } else {
         if (sus4_active && sus4_button_held) {
             chord_tones_to_use = chord_tones_sus4;
@@ -2819,7 +2816,6 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
             chord_tones_to_use = chord_tones;
         }
         tone_row = chord_type;
-        is_regular_chord = (chord_type >= 1 && chord_type <= 7);
     }
 
     // Resolve scale-aware upper extension intervals (9th, 11th, 13th) for this chord root
@@ -2849,14 +2845,21 @@ void calculate_chord_state(uint16_t keycode, uint8_t row, uint8_t col, struct Ch
             if (note < 0) note = 0;
             if (note > 127) note = 127;
 
+            // Always honor the 3rd / 5th / 7th toggles for BOTH diatonic and borrowed/risky chords
+            // (prevents e.g. IVm7 after ii from blasting a full chord when in single-note mode)
             bool add_note = false;
-            if (is_regular_chord) {
-                if (i == 0) add_note = true;
-                else if (i == 1 && toggle_states[7]) add_note = true;
-                else if (i == 2 && toggle_states[8]) add_note = true;
-                else if (i == 3 && toggle_states[9]) add_note = true;
-            } else {
+            if (i == 0) {
                 add_note = true;
+            } else if (map_kind == CHORD_MAP_MAJOR && chord_type == Io5 && i == 1) {
+                add_note = toggle_states[8]; // Io5 = {0, 7}: index 1 is the 5th
+            } else if (i == 1) {
+                add_note = toggle_states[7]; // 3rd (or sus2/sus4)
+            } else if (i == 2) {
+                add_note = toggle_states[8]; // 5th
+            } else if (i == 3) {
+                add_note = toggle_states[9]; // 7th (or 6th)
+            } else if (i == 4) {
+                add_note = toggle_states[9] || ext_toggle_states[0]; // built-in 9th (e.g. bVII9)
             }
 
             if (add_note && new_state->note_count < MAX_NOTES_PER_CHORD &&
