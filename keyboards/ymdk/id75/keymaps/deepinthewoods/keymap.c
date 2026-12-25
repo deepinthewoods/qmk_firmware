@@ -882,10 +882,10 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
 
 
 // Define colors as 3-element arrays
-// Option A: Neutral / cool static guides so the full vivid color wheel pops for Ableton track playback
-#define IN_SCALE          {18,  22,  34}   // Calm cool slate (subtle backlit scale grid)
+// Option A+: Light white-pink scale grid + cool chord hints so full vivid color wheel pops for Ableton playback
+#define IN_SCALE          {90,  42,  58}   // Soft light white-pink (always clearly visible on all scale notes)
 #define NOT_IN_SCALE      {0,    0,   0}
-#define CURRENTLY_PLAYED  {18,  22,  34}
+#define CURRENTLY_PLAYED  {90,  42,  58}
 #define FEEDBACK_PLAYED   {255, 255, 255}
 #define CHORD_GREEN       {110, 245, 195}  // Risky chord hints: pale mint / ice-teal
 #define CHORD_BLUE        {45,  165, 255}  // Safe chord hints: crisp ice-blue
@@ -1154,7 +1154,7 @@ static void set_xy_chord_led(uint8_t x, uint8_t y, uint8_t color_index, uint8_t 
     uint8_t b = pgm_read_byte(&LED_COLORS[color_index][2]);
     if (prob > 0 && prob < 255) {
         uint16_t norm  = (prob > 70) ? (uint16_t)(prob - 70) : 0;  // 0..185
-        uint16_t scale = 45 + (uint16_t)((norm * norm * 210UL) / (185UL * 185UL));
+        uint16_t scale = 75 + (uint16_t)((norm * norm * 180UL) / (185UL * 185UL));
         r = (uint8_t)(((uint16_t)r * scale) / 255);
         g = (uint8_t)(((uint16_t)g * scale) / 255);
         b = (uint8_t)(((uint16_t)b * scale) / 255);

@@ -683,9 +683,8 @@ static void update_alt_play_leds(void) {
                 if (alt_layout_sub == 1 && c >= 7) set_vis_led_rgb(c, r, 255, 190, 80);
                 else                               set_vis_led_rgb(c, r, 230, 240, 255);
             } else if (is_in_scale(rel)) {
-                if (alt_layout_sub == 1 && c >= 7) set_vis_led_rgb(c, r, 35, 16, 48);
-                else if (alt_layout_sub == 2)      set_vis_led_rgb(c, r, 16, 45, 70);
-                else                               set_vis_led_rgb(c, r, 18, 32, 55);
+                if (alt_layout_sub == 1 && c >= 7) set_vis_led_rgb(c, r, 95, 55, 42);  // Split right: warm peach-pink
+                else                               set_vis_led_rgb(c, r, 90, 42, 58);  // Scale notes: light white-pink
             }
         }
     }
@@ -786,7 +785,7 @@ static void update_guide_tone_leds(void) {
                 if (iv == 2 || iv == 5 || iv == 6 || iv == 9 || iv == 8) {
                     rgb_matrix_set_color(led, 20, 130, 165);   // Color Extensions (9/11/13): Soft Cyan
                 } else {
-                    rgb_matrix_set_color(led, 18, 22, 34);     // Other scale tones: Dim Slate
+                    rgb_matrix_set_color(led, 90, 42, 58);     // Other scale tones: light white-pink
                 }
             }
         }
