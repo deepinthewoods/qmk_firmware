@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ID75 Right-15 Water-Slide Decals — 3-Line Top + Single Front Face (Bahnschrift DIN • 1:1 US Letter)</title>
+<title>ID75 Right-15 Water-Slide Decals — Strict Per-Mode Color Coding (Bahnschrift DIN • 1:1 US Letter)</title>
 <style>
   @page {
     size: 8.5in 11in;
@@ -12,14 +12,12 @@
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
-  /* Deep high-contrast ink palette tuned for matte-clear backlit RGB keycaps */
+  /* 4 deep high-contrast colors — strictly 1 color per mode (tuned for matte-clear backlit caps) */
   :root {
-    --c-norm:  #141414; /* Jet charcoal — Normal primary */
-    --c-risky: #A8121E; /* Deep crimson — RISKY hold / REC / ARM / STOP */
-    --c-play:  #0C6936; /* Deep forest green — PLAY */
-    --c-clip:  #0C4A8A; /* Deep cobalt — Clip / Mixer / Scenes */
-    --c-ujam:  #5A1B88; /* Deep royal plum — UJAM specials */
-    --c-drum:  #9A4100; /* Deep burnt rust — Drum controls & rows */
+    --c-norm: #141414; /* Jet charcoal    — Normal Mode (box = hold RISKY) */
+    --c-clip: #0C4A8A; /* Deep cobalt     — Clip / Mixer Mode */
+    --c-ujam: #5A1B88; /* Deep royal plum — UJAM Mode (box = hold RISKY) */
+    --c-drum: #9A4100; /* Deep burnt rust — Drum Mode */
   }
 
   body {
@@ -33,12 +31,10 @@
 
   /* Optional monochrome mode */
   body.bw-mode {
-    --c-norm:  #000000;
-    --c-risky: #000000;
-    --c-play:  #000000;
-    --c-clip:  #000000;
-    --c-ujam:  #000000;
-    --c-drum:  #000000;
+    --c-norm: #000000;
+    --c-clip: #000000;
+    --c-ujam: #000000;
+    --c-drum: #000000;
   }
 
   /* Optional dark-cap preview / white-backed decal paper mode */
@@ -47,14 +43,13 @@
     color: #f4f4f4;
   }
   body.dark-caps {
-    --c-norm:  #f4f4f4;
-    --c-risky: #ff5c68;
-    --c-play:  #4be388;
-    --c-clip:  #66b8ff;
-    --c-ujam:  #cf96ff;
-    --c-drum:  #ffb25c;
+    --c-norm: #f4f4f4;
+    --c-clip: #66b8ff;
+    --c-ujam: #cf96ff;
+    --c-drum: #ffb25c;
   }
-  body.dark-caps .decal {
+  body.dark-caps .decal,
+  body.dark-caps .bezel-strip {
     border-color: #444;
     background: transparent;
   }
@@ -103,8 +98,9 @@
   .legend-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 4.5mm;
-    font-size: 7.5pt;
+    align-items: center;
+    gap: 6mm;
+    font-size: 7.6pt;
     font-weight: 600;
     color: #333;
     padding-bottom: 1.8mm;
@@ -113,13 +109,20 @@
   .swatch {
     display: inline-flex;
     align-items: center;
-    gap: 1.3mm;
+    gap: 1.4mm;
   }
   .dot {
     width: 2.8mm;
     height: 2.8mm;
     border-radius: 50%;
     display: inline-block;
+  }
+  .legend-box {
+    border: 0.7pt solid var(--c-norm);
+    border-radius: 0.5mm;
+    padding: 0.25mm 0.9mm;
+    font-size: 6.4pt;
+    line-height: 1;
   }
 
   .sec-title {
@@ -152,19 +155,17 @@
     margin-bottom: 1.4mm;
   }
 
-  /* Color utility classes */
-  .c-norm  { color: var(--c-norm)  !important; fill: var(--c-norm); }
-  .c-risky { color: var(--c-risky) !important; fill: var(--c-risky); }
-  .c-play  { color: var(--c-play)  !important; fill: var(--c-play); }
-  .c-clip  { color: var(--c-clip)  !important; fill: var(--c-clip); }
-  .c-ujam  { color: var(--c-ujam)  !important; fill: var(--c-ujam); }
-  .c-drum  { color: var(--c-drum)  !important; fill: var(--c-drum); }
+  /* Strict per-mode color utility classes */
+  .c-norm { color: var(--c-norm) !important; fill: var(--c-norm); }
+  .c-clip { color: var(--c-clip) !important; fill: var(--c-clip); }
+  .c-ujam { color: var(--c-ujam) !important; fill: var(--c-ujam); }
+  .c-drum { color: var(--c-drum) !important; fill: var(--c-drum); }
 
   /* ===================================================================== */
   /* 1. TOP FACE DECALS (12.5mm x 12.5mm) — 3-LINE STACKED LAYOUT          */
   /*    Top: Drum (Rust) / UJAM (Plum)                                     */
-  /*    Mid: Normal (Charcoal) / Shared Transport Icon                     */
-  /*    Bot: RISKY Hold (Crimson box) / UJAM Hold (Plum box)               */
+  /*    Mid: Normal (Charcoal) / Clip-Mixer Icon (Cobalt)                  */
+  /*    Bot: Hold-RISKY box in same mode color (Charcoal or Plum)          */
   /* ===================================================================== */
   .grid-top {
     display: grid;
@@ -194,7 +195,7 @@
     padding: 0.75mm 0.4mm;
   }
 
-  /* Line 1 (Top): Drum Mode / UJAM */
+  /* Line 1 (Top): Drum Mode (Rust) / UJAM (Plum) */
   .decal.top .t-lbl {
     font-size: 5.7pt;
     font-weight: 600;
@@ -207,7 +208,7 @@
     white-space: nowrap;
   }
 
-  /* Line 2 (Middle): Primary Normal Mode / Shared Icon */
+  /* Line 2 (Middle): Primary Normal Mode (Charcoal) / Clip-Mixer Icon (Cobalt) */
   .decal.top .m-lbl {
     font-size: 8.2pt;
     font-weight: 600;
@@ -224,7 +225,7 @@
     font-size: 9.2pt;
   }
 
-  /* Line 3 (Bottom): RISKY Hold (Crimson or Plum box) */
+  /* Line 3 (Bottom): Hold-RISKY outline in the same mode color */
   .decal.top .b-lbl {
     line-height: 1;
     display: flex;
@@ -234,9 +235,9 @@
   }
 
   .box {
-    border: 0.65pt solid var(--c-risky);
+    border: 0.65pt solid var(--c-norm);
     border-radius: 0.6mm;
-    color: var(--c-risky);
+    color: var(--c-norm);
     padding: 0.3mm 0.65mm;
     font-size: 5.7pt;
     font-weight: 600;
@@ -266,6 +267,7 @@
 
   /* ===================================================================== */
   /* 2. FRONT FACE DECALS (ONLY SIDE NEEDED, facing you): 12.5mm x 5.2mm   */
+  /*    All Clip / Mixer Mode -> uniform Deep Cobalt                       */
   /* ===================================================================== */
   .grid-front {
     display: grid;
@@ -282,6 +284,11 @@
     justify-content: center;
     align-items: center;
     gap: 0.75mm;
+    color: var(--c-clip);
+  }
+
+  .decal.front svg {
+    fill: var(--c-clip);
   }
 
   .decal.front .txt {
@@ -322,6 +329,7 @@
     flex-direction: row;
     justify-content: center;
     align-items: center;
+    color: var(--c-drum);
   }
 
   .decal.row-tag .txt {
@@ -331,7 +339,7 @@
     white-space: nowrap;
   }
 
-  /* Also provide a single continuous bezel strip at exact 1u pitch (5 x 19.05mm = 95.25mm) */
+  /* Single continuous bezel strip at exact 1u pitch (5 x 19.05mm = 95.25mm) */
   .bezel-strip {
     display: grid;
     grid-template-columns: repeat(5, 19.05mm);
@@ -365,7 +373,7 @@
 <body>
 
 <div class="toolbar">
-  <span><strong>ID75 Right-15 Water-Slide Decals (2 Faces Only: 3-Line Top + Front)</strong> — Bahnschrift DIN, right-side-up (RISKY = bottom-right). Print at <strong>100% / Actual Size</strong>.</span>
+  <span><strong>ID75 Right-15 Water-Slide Decals (Strict Per-Mode Colors • Bahnschrift DIN • 1:1 Scale)</strong> — Print at <strong>100% / Actual Size</strong>.</span>
   <button onclick="document.body.classList.toggle('no-guides')">Toggle Cut Guides</button>
   <button onclick="document.body.classList.toggle('bw-mode')">Color / B&amp;W</button>
   <button onclick="document.body.classList.toggle('dark-caps')">Light / Dark Caps</button>
@@ -375,19 +383,18 @@
 <div class="sheet">
 
   <div class="legend-bar">
-    <span class="swatch"><span class="dot" style="background:var(--c-norm)"></span>Normal</span>
-    <span class="swatch"><span class="dot" style="background:var(--c-risky)"></span>RISKY Hold / REC / ARM / STOP</span>
-    <span class="swatch"><span class="dot" style="background:var(--c-play)"></span>PLAY</span>
-    <span class="swatch"><span class="dot" style="background:var(--c-clip)"></span>Clip / Mixer</span>
-    <span class="swatch"><span class="dot" style="background:var(--c-ujam)"></span>UJAM Specials</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-norm)"></span>Normal Mode</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-clip)"></span>Clip / Mixer Mode</span>
+    <span class="swatch"><span class="dot" style="background:var(--c-ujam)"></span>UJAM Mode</span>
     <span class="swatch"><span class="dot" style="background:var(--c-drum)"></span>Drum Mode</span>
+    <span class="swatch"><span class="legend-box">BOX</span> = Hold RISKY</span>
   </div>
 
   <!-- =================================================================== -->
   <!-- SET 1: TOP FACE DECALS (12.5mm x 12.5mm) — 3 LINES PER KEYCAP       -->
   <!-- =================================================================== -->
   <div>
-    <div class="sec-title">Set 1 — Keycap TOP Faces (12.5 × 12.5 mm, 3-Line Layout) • Drum/UJAM Top • Normal/Icon Mid • RISKY Hold Bot • 2 Copies</div>
+    <div class="sec-title">Set 1 — Keycap TOP Faces (12.5 × 12.5 mm, 3-Line Layout) • Color = Mode • Outline = Hold RISKY • 2 Copies</div>
     <div class="pair-row" id="top-pair">
       <div class="copy-block">
         <div class="copy-tag">Copy A (Cols 12 • 13 • 14, Top Row → Bottom Row)</div>
@@ -429,7 +436,7 @@
           <!-- Row 2 -->
           <div class="decal top">
             <div class="t-lbl">&nbsp;</div>
-            <div class="m-lbl"><svg class="ic md c-play" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg></div>
+            <div class="m-lbl"><svg class="ic md c-clip" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg></div>
             <div class="b-lbl"><span class="box ujam">CC81</span></div>
           </div>
           <div class="decal top">
@@ -463,7 +470,7 @@
           <!-- Row 4 (BOTTOM) -->
           <div class="decal top">
             <div class="t-lbl c-ujam">STOP</div>
-            <div class="m-lbl big c-risky">R</div>
+            <div class="m-lbl big c-clip">R</div>
             <div class="b-lbl"><span class="box ujam">BANK</span></div>
           </div>
           <div class="decal top">
@@ -485,35 +492,35 @@
   <!-- SET 2: FRONT FACE DECALS (ONLY SIDE FACE, facing you) 12.5 x 5.2mm  -->
   <!-- =================================================================== -->
   <div>
-    <div class="sec-title">Set 2 — Keycap FRONT Faces (12.5 × 5.2 mm, facing you — only side needed) • Unified Clip / Mixer / Scenes • 2 Copies</div>
+    <div class="sec-title">Set 2 — Keycap FRONT Faces (12.5 × 5.2 mm, facing you — only side needed) • Clip / Mixer Mode • 2 Copies</div>
     <div class="pair-row" id="front-pair">
       <div class="copy-block">
         <div class="copy-tag">Copy A (Cols 12 • 13 • 14, Top Row → Bottom Row)</div>
         <div class="grid-front" id="front-grid-src">
           <!-- Row 0 -->
-          <div class="decal front"><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg><span class="txt c-clip">VOL</span></div>
-          <div class="decal front"><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="2,3 14,3 8,14"/></svg><span class="txt c-clip">PAN</span></div>
-          <div class="decal front"><span class="thin c-clip">S1</span><span class="txt c-clip">SNDA</span></div>
+          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="8,2 14,13 2,13"/></svg><span class="txt">VOL</span></div>
+          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="2,3 14,3 8,14"/></svg><span class="txt">PAN</span></div>
+          <div class="decal front"><span class="thin">S1</span><span class="txt">SNDA</span></div>
 
           <!-- Row 1 -->
-          <div class="decal front"><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="2,8 13,2 13,14"/></svg><span class="txt c-clip">LEFT</span></div>
-          <div class="decal front"><span class="txt c-clip">RGHT</span><svg class="ic c-clip" viewBox="0 0 16 16"><polygon points="14,8 3,2 3,14"/></svg></div>
-          <div class="decal front"><span class="thin c-clip">S2</span><span class="txt c-clip">SNDB</span></div>
+          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="2,8 13,2 13,14"/></svg><span class="txt">LEFT</span></div>
+          <div class="decal front"><span class="txt">RGHT</span><svg class="ic" viewBox="0 0 16 16"><polygon points="14,8 3,2 3,14"/></svg></div>
+          <div class="decal front"><span class="thin">S2</span><span class="txt">SNDB</span></div>
 
           <!-- Row 2 -->
-          <div class="decal front"><svg class="ic c-play" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span class="txt c-play">PLAY</span></div>
-          <div class="decal front"><svg class="ic c-risky" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><span class="txt c-risky">REC</span></div>
-          <div class="decal front"><span class="txt c-clip">SCN 3</span></div>
+          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><polygon points="3,2 14,8 3,14"/></svg><span class="txt">PLAY</span></div>
+          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/></svg><span class="txt">REC</span></div>
+          <div class="decal front"><span class="txt">SCN 3</span></div>
 
           <!-- Row 3 -->
-          <div class="decal front"><span class="txt c-clip">MUTE</span></div>
-          <div class="decal front"><span class="txt c-clip">SOLO</span></div>
-          <div class="decal front"><span class="txt c-clip">SCN 4</span></div>
+          <div class="decal front"><span class="txt">MUTE</span></div>
+          <div class="decal front"><span class="txt">SOLO</span></div>
+          <div class="decal front"><span class="txt">SCN 4</span></div>
 
           <!-- Row 4 -->
-          <div class="decal front"><span class="txt c-risky">ARM</span></div>
-          <div class="decal front"><span class="txt c-clip">SEL/RST</span></div>
-          <div class="decal front"><svg class="ic c-risky" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg><span class="txt c-risky">STOP</span></div>
+          <div class="decal front"><span class="txt">ARM</span></div>
+          <div class="decal front"><span class="txt">SEL/RST</span></div>
+          <div class="decal front"><svg class="ic" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg><span class="txt">STOP</span></div>
         </div>
       </div>
     </div>
@@ -526,11 +533,11 @@
     <div class="sec-title">Set 3 — Drum Mode Row-Function Labels (Rows 0–4: Individual Key Side Decals + 1u-Pitched Case Bezel Strip) • 2 Copies</div>
     <div class="drum-rows-wrap" id="drum-row-pair">
       <div class="grid-drum-rows" id="drum-rows-src">
-        <div class="decal row-tag"><span class="txt c-drum">TIME</span></div>
-        <div class="decal row-tag"><span class="txt c-drum">VEL</span></div>
-        <div class="decal row-tag"><span class="txt c-drum">PROB</span></div>
-        <div class="decal row-tag"><span class="txt c-drum">V.RND</span></div>
-        <div class="decal row-tag"><span class="txt c-drum">VOL</span></div>
+        <div class="decal row-tag"><span class="txt">TIME</span></div>
+        <div class="decal row-tag"><span class="txt">VEL</span></div>
+        <div class="decal row-tag"><span class="txt">PROB</span></div>
+        <div class="decal row-tag"><span class="txt">V.RND</span></div>
+        <div class="decal row-tag"><span class="txt">VOL</span></div>
       </div>
     </div>
 
